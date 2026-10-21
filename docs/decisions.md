@@ -103,3 +103,10 @@ All decisions made by me, 2026-10-20/21.
 - Why: Chroma always returns a hit; without a threshold, "FastAPI" became "Swift".
 - Alternative: no threshold (wrong matches), LLM-based mapping (slower, more cost).
 - Learned: Exact matches have distance 0.0; unknown skills land above 1.0 -> a threshold separates them.
+
+## Step 18: Job search tool
+- What: search_job_postings with optional esco_label filter; keep only the best chunk per ad.
+- Why: One ad can have several chunks; duplicates would waste result slots.
+- Alternative: return all chunks.
+- Learned: Chunking needs deduplication at search time.
+

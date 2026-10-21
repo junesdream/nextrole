@@ -91,3 +91,9 @@ All decisions made by me, 2026-10-20/21.
 - Why: ISCO has no "AI Engineer"; job ad texts contain words like "machine learning", the occupation skill lists do not.
 - Alternative: search the occupations collection directly ("AI Engineer" -> Web technicians, wrong).
 - Learned: Test retrieval with real queries; the first approach looked fine but gave a wrong match.
+
+## Step 16: CV skill extraction
+- What: extract_skills with gpt-5-mini via OpenRouter, structured output (Pydantic), system prompt in prompts.py.
+- Why: Structured output and clean system/user roles (Sprint 1 review lessons); CV treated as data, not instructions.
+- Alternative: keyword matching (misses synonyms), free-text answer (hard to parse).
+- Learned: A prompt injection line in the CV was ignored; input validation limits CV length.

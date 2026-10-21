@@ -23,6 +23,7 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 # --- Models ---
 EMBEDDING_MODEL = "openai/text-embedding-3-small"  # decision 21.10.
+LLM_MODEL = "openai/gpt-5-mini"
 
 # --- Languages (decision 21.10.: A+) ---
 SUPPORTED_LANGUAGES = {
@@ -45,3 +46,4 @@ CHUNK_OVERLAP = 200
 
 # --- Tools ---
 REQUIRED_SKILL_SHARE = 0.3  # skill in >= 30% of an occupation's ads -> required
+MAX_CV_CHARS = 20000  # longer CVs are rejected (cost + prompt size)

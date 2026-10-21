@@ -3,6 +3,8 @@ from pathlib import Path
 
 from datasets import load_dataset
 
+from nextrole import config
+
 OUT_DIR = Path("data/processed")
 OUT_FILE = OUT_DIR / "jobset_it.csv"
 
@@ -29,6 +31,12 @@ def main() -> None:
     it_df = df[df["isco_code"].isin(ISCO_CODES)]
     print(f"Selected job ads: {len(it_df)}")
     print(it_df["esco_label"].value_counts())
+
+    # Data quality: some synthetic ads are broken (only a few words long)
+    before = len(it_df)
+    it_df = it_df[it_df["job_ad"].str.len() >= config.MIN_AD_LENGTH]
+    print(f"Removed {before - len(it_df)} ads shorter than {config.MIN_AD_LENGTH} chars")
+    print(f"Remaining job ads: {len(it_df)}")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     it_df.to_csv(OUT_FILE, index=False)

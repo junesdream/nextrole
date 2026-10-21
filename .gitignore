@@ -2,13 +2,16 @@
 __pycache__/
 *.pyc
 .venv/
+.ruff_cache/
+.ipynb_checkpoints/
 
 # Secrets
 .env
 
-# Local data and vector DB (too large / generated)
+# Generated data and local vector DB
 data/raw/
 data/processed/
+*.db
 chroma_db/
 
 # OS / editor

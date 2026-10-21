@@ -47,3 +47,4 @@ CHUNK_OVERLAP = 200
 # --- Tools ---
 REQUIRED_SKILL_SHARE = 0.3  # skill in >= 30% of an occupation's ads -> required
 MAX_CV_CHARS = 20000  # longer CVs are rejected (cost + prompt size)
+ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance <= this

@@ -85,3 +85,9 @@ All decisions made by me, 2026-10-20/21.
 - Why: Structured output (Sprint 1 review lesson); "Python " and "python" count as the same.
 - Alternative: plain dict; three categories incl. "optional" (JobSet has no essential/optional label).
 - Learned: Learned: Keep the tool simple and deterministic (plain Python, no LLM); the caller decides which skills are required or optional.
+
+## Step 15: Occupation requirements
+- What: Find the occupation by majority vote over the top 20 job_postings hits; skill share >= 30% -> required, else optional.
+- Why: ISCO has no "AI Engineer"; job ad texts contain words like "machine learning", the occupation skill lists do not.
+- Alternative: search the occupations collection directly ("AI Engineer" -> Web technicians, wrong).
+- Learned: Test retrieval with real queries; the first approach looked fine but gave a wrong match.

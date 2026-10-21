@@ -42,3 +42,6 @@ COLLECTION_OCCUPATIONS = "occupations"
 # --- Chunking (job_postings only) ---
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 200
+
+# --- Tools ---
+REQUIRED_SKILL_SHARE = 0.3  # skill in >= 30% of an occupation's ads -> required

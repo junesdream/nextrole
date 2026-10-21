@@ -73,3 +73,15 @@ All decisions made by me, 2026-10-20/21.
 - Why: One synthetic ad only contained "Here is your rewritten job description." and would be a useless search hit.
 - Alternative: Keep all ads.
 - Learned: Check the data before embedding; clean it in the data prep step, not in the ingest step.
+
+## Step 13: Error handling
+- What: Catch openai.APIError and ValueError instead of Exception.
+- Why: Only expected errors are caught; real bugs stay visible (ruff BLE001).
+- Alternative: except Exception with # noqa.
+- Learned: Catch only the errors you expect; a blind except hides real bugs.
+
+## Step 14: Skill gap tool
+- What: compute_skill_gap returns a Pydantic model (have, missing); case-insensitive.
+- Why: Structured output (Sprint 1 review lesson); "Python " and "python" count as the same.
+- Alternative: plain dict; three categories incl. "optional" (JobSet has no essential/optional label).
+- Learned: Learned: Keep the tool simple and deterministic (plain Python, no LLM); the caller decides which skills are required or optional.

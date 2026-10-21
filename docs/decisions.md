@@ -97,3 +97,9 @@ All decisions made by me, 2026-10-20/21.
 - Why: Structured output and clean system/user roles (Sprint 1 review lessons); CV treated as data, not instructions.
 - Alternative: keyword matching (misses synonyms), free-text answer (hard to parse).
 - Learned: A prompt injection line in the CV was ignored; input validation limits CV length.
+
+## Step 17: ESCO skill mapping
+- What: map_to_esco searches the skills collection (k=1); distance <= 0.8 -> ESCO skill, else keep the CV skill (matched=False).
+- Why: Chroma always returns a hit; without a threshold, "FastAPI" became "Swift".
+- Alternative: no threshold (wrong matches), LLM-based mapping (slower, more cost).
+- Learned: Exact matches have distance 0.0; unknown skills land above 1.0 -> a threshold separates them.

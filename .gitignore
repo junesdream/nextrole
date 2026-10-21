@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Secrets
+.env
+
+# Local data and vector DB (too large / generated)
+data/raw/
+data/processed/
+chroma_db/
+
+# OS / editor
+.DS_Store
+.vscode/

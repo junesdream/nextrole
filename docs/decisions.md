@@ -55,3 +55,21 @@ All decisions made by me, 2026-10-20/21.
 - Why: Each RAG tool gets its own data source; no extra downloads needed.
 - Alternative: `job_postings` only (tools would have no data).
 - Learned: JobSet already contains ESCO skills per ad, so one CSV feeds all three collections.
+
+## Step 10: Vector DB
+- What: Chroma (`langchain-chroma`), stored locally in `data/chroma_db/`.
+- Why: Built-in metadata filters (structured retrieval), no server needed.
+- Alternative: FAISS (weak filtering), Qdrant/Pinecone (server or cloud setup).
+- Learned: Learned: Metadata filters are what makes retrieval "structured"; Chroma supports them without extra setup.
+
+## Step 11: Chunking
+- What: job_postings split with RecursiveCharacterTextSplitter (chunk_size=1000, chunk_overlap=200); skills and occupations not split.
+- Why: Ads average 1,758 chars (max 3,884) -> about 2 chunks per ad; metadata keeps each chunk linked to its ad.
+- Alternative: 1 ad = 1 chunk (no real chunking), 500/100 (too fragmented).
+- Learned: Measure the text lengths first, then choose chunk size and overlap; overlap keeps sentences that cross a chunk border.
+
+## Step 12: Data quality
+- What: Remove ads shorter than 200 chars in data_prep.py (MIN_AD_LENGTH in config.py) -> 1,248 ads.
+- Why: One synthetic ad only contained "Here is your rewritten job description." and would be a useless search hit.
+- Alternative: Keep all ads.
+- Learned: Check the data before embedding; clean it in the data prep step, not in the ingest step.

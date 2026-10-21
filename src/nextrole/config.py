@@ -14,6 +14,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATA_PROCESSED = PROJECT_ROOT / "data" / "processed"
 JOBSET_CSV = DATA_PROCESSED / "jobset_it.csv"
 
+# --- Data prep ---
+MIN_AD_LENGTH = 200  # ads shorter than this (chars) are dropped
+
 # --- OpenRouter (OpenAI-compatible API) ---
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
@@ -29,3 +32,13 @@ SUPPORTED_LANGUAGES = {
     "it": "Italiano",
     "fr": "Français",
 }
+
+# --- Vector DB (Chroma) ---
+CHROMA_DIR = PROJECT_ROOT / "data" / "chroma_db"
+COLLECTION_JOBS = "job_postings"
+COLLECTION_SKILLS = "skills"
+COLLECTION_OCCUPATIONS = "occupations"
+
+# --- Chunking (job_postings only) ---
+CHUNK_SIZE = 1000
+CHUNK_OVERLAP = 200

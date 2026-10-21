@@ -110,3 +110,9 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: return all chunks.
 - Learned: Chunking needs deduplication at search time.
 
+## Step 19: Query translation
+- What: One LLM call detects the language, translates to English and writes 3 search variants (multi-query); results merged, best score per chunk.
+- Why: Required by the task (query translation) and enables multi-language support (H4) with one English KB.
+- Alternative: HyDE, translation only (no multi-query).
+- Learned: Multi-query finds results that a single query misses; detection + translation + variants fit in one structured call.
+

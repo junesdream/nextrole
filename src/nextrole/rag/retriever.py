@@ -1,0 +1,61 @@
+"""Query the Chroma knowledge base built by pipeline/ingest.py."""
+import openai
+from langchain_chroma import Chroma
+from langchain_core.documents import Document
+from langchain_openai import OpenAIEmbeddings
+
+from nextrole import config
+
+
+def get_embeddings() -> OpenAIEmbeddings:
+    # Same settings as ingest, so query and document vectors match
+    return OpenAIEmbeddings(
+        model=config.EMBEDDING_MODEL,
+        base_url=config.OPENROUTER_BASE_URL,
+        api_key=config.OPENROUTER_API_KEY,
+        check_embedding_ctx_length=False,
+    )
+
+
+def get_store(collection_name: str) -> Chroma:
+    return Chroma(
+        collection_name=collection_name,
+        embedding_function=get_embeddings(),
+        persist_directory=str(config.CHROMA_DIR),
+    )
+
+
+def search(
+    collection_name: str,
+    query: str,
+    k: int = 4,
+    metadata_filter: dict | None = None,
+) -> list[tuple[Document, float]]:
+    """Return the k closest docs with their distance (lower = more similar)."""
+    store = get_store(collection_name)
+    try:
+        return store.similarity_search_with_score(query, k=k, filter=metadata_filter)
+    except openai.APIError as e:
+        raise RuntimeError(
+            f"Embedding API call failed for query {query!r} ({type(e).__name__}): {e}"
+        ) from e
+
+
+def _print_results(results: list[tuple[Document, float]]) -> None:
+    for doc, score in results:
+        label = doc.metadata.get("esco_label", "-")
+        print(f"  [{score:.3f}] {label}: {doc.page_content[:80]!r}")
+
+
+if __name__ == "__main__":
+    query = "Python developer with cloud experience"
+
+    print(f"Search in '{config.COLLECTION_JOBS}': {query!r}")
+    _print_results(search(config.COLLECTION_JOBS, query))
+
+    print("\nSame search, filtered to esco_label='Systems analysts'")
+    _print_results(search(
+        config.COLLECTION_JOBS,
+        query,
+        metadata_filter={"esco_label": "Systems analysts"},
+    ))

@@ -142,3 +142,10 @@ All decisions made by me, 2026-10-20/21.
 - Why: First run ~20 s (two LLM calls take ~16 s); same profile again is instant.
 - Alternative: run the analysis through the chat agent (slower, less structured).
 - Learned: Measure each step before optimizing; LLM calls dominate, not the vector search.
+
+## Step 24: Knowledge base page and language test
+- What: Knowledge base page (dataset info, counts, occupations, search with visible RAG steps);
+  multi_query_search keeps the best chunk per ad; language_check.py writes docs/language-tests.md.
+- Why: Shows the RAG process (E2); a repeatable test proves multi-language support (H4).
+- Alternative: write the language test by hand from screenshots.
+- Learned: Same question in 5 languages -> same top occupation (5/5 passed).

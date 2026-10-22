@@ -1,5 +1,100 @@
-"""Knowledge base page (placeholder)."""
+"""Knowledge base page: what is in Chroma, and a search that shows the RAG steps."""
+import pandas as pd
 import streamlit as st
 
+from nextrole import config
+from nextrole.rag import retriever
+from nextrole.rag.query_translation import multi_query_search
+
+COLLECTIONS = [config.COLLECTION_JOBS, config.COLLECTION_SKILLS, config.COLLECTION_OCCUPATIONS]
+SNIPPET_CHARS = 300
+ALL = "All"
+
+
+@st.cache_data(show_spinner=False)
+def collection_counts() -> dict[str, int]:
+    """Document count per Chroma collection (local, no API call)."""
+    return {name: retriever.get_store(name)._collection.count() for name in COLLECTIONS}
+
+
+@st.cache_data(show_spinner=False)
+def occupation_table() -> pd.DataFrame:
+    """esco_label and ad_count from the occupations collection metadata."""
+    data = retriever.get_store(config.COLLECTION_OCCUPATIONS).get(include=["metadatas"])
+    rows = [{"Occupation": m["esco_label"], "Ads": m["ad_count"]} for m in data["metadatas"]]
+    if not rows:
+        return pd.DataFrame(columns=["Occupation", "Ads"])
+    return pd.DataFrame(rows).sort_values("Ads", ascending=False)
+
+
+def hit_label(metadata: dict) -> str:
+    # job_postings/occupations have esco_label, skills have skill
+    label = metadata.get("esco_label") or metadata.get("skill", "-")
+    if "ad_id" in metadata:
+        label = f"Ad {metadata['ad_id']} · {label}"
+    return label
+
+
 st.title("Knowledge base")
-st.info("Coming soon")
+
+# --- 1. What is in the knowledge base ---
+st.header("What is in the knowledge base")
+st.markdown(
+    "**Dataset:** [Crisp-Unimib/JobSet](https://huggingface.co/datasets/Crisp-Unimib/JobSet) – "
+    "synthetic English job ads with ESCO skills (CC BY 4.0). "
+    "NextRole uses the IT subset of **1,248 ads**."
+)
+st.caption(
+    "Note: the data is synthetic. It is for learning and career orientation only, "
+    "not for automated hiring decisions."
+)
+
+counts = collection_counts()
+cols = st.columns(len(COLLECTIONS))
+for col, name in zip(cols, COLLECTIONS):
+    col.metric(name, f"{counts[name]:,}")
+if not any(counts.values()):
+    st.warning("The knowledge base is empty. Build it with `uv run python -m nextrole.pipeline.ingest`.")
+
+occupations = occupation_table()
+with st.expander(f"Occupations ({len(occupations)})", expanded=True):
+    st.dataframe(occupations, hide_index=True, width="stretch")
+
+# --- 2. Search the knowledge base ---
+st.header("Search the knowledge base")
+languages = ", ".join(config.SUPPORTED_LANGUAGES.values())
+question = st.text_input(
+    "Question",
+    placeholder="e.g. Welche Skills brauche ich als Webentwickler?",
+    help=f"Any supported language: {languages}",
+)
+
+cols = st.columns(3)
+collection = cols[0].selectbox("Collection", COLLECTIONS)
+label_filter = ALL
+if collection == config.COLLECTION_JOBS:
+    # Filter only makes sense for job ads (they have esco_label per chunk)
+    label_filter = cols[1].selectbox("Occupation filter", [ALL, *occupations["Occupation"]])
+k = cols[2].slider("Results (k)", 3, 10, 4)
+
+if st.button("Search", type="primary"):
+    metadata_filter = None if label_filter == ALL else {"esco_label": label_filter}
+    try:
+        with st.spinner("Searching..."):
+            plan, hits = multi_query_search(collection, question, k, metadata_filter)
+    except (RuntimeError, ValueError) as e:
+        st.error(f"Sorry, the search failed: {e}")
+    else:
+        # Show the RAG process step by step
+        st.markdown(f"**1. Question:** {question}")
+        st.markdown(f"**2. Detected language:** {config.SUPPORTED_LANGUAGES[plan.language]} (`{plan.language}`)")
+        st.markdown(f"**3. English query:** {plan.english_query}")
+        st.markdown("**4. Variants:**")
+        st.markdown("\n".join(f"- {v}" for v in plan.variants))
+        st.markdown(f"**5. Hits:** {len(hits)} (score = distance, smaller = more similar)")
+        if not hits:
+            st.info("No hits found.")
+        for doc, score in hits:
+            with st.container(border=True):
+                st.markdown(f"**{hit_label(doc.metadata)}** · score {score:.3f}")
+                st.caption(doc.page_content[:SNIPPET_CHARS])

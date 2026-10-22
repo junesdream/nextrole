@@ -1,4 +1,5 @@
 """Skill gap & plan page: run the fixed analysis and show a learning plan."""
+import time
 from datetime import date
 from time import perf_counter
 
@@ -8,6 +9,7 @@ import streamlit as st
 
 from nextrole.analysis import AnalysisResult, run_analysis
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
+from nextrole.limits import check_request
 from nextrole.tools.learning_plan import LearningPlan, create_learning_plan
 
 NICE_TO_HAVE_TOP = 15
@@ -162,9 +164,27 @@ profile_key = (
     st.session_state["cv_text"],
     st.session_state["target_role"],
     st.session_state["language"],
+    st.session_state["model"],
 )
 
-if st.button("Analyze my profile", type="primary"):
+
+def needs_llm() -> bool:
+    """True if analysis or plan is not saved yet (saved results cost nothing)."""
+    cv_text, role, language = profile_key[:3]
+    return (cv_text, role) not in st.session_state.get("analysis_cache", {}) or (
+        cv_text, role, language
+    ) not in st.session_state.get("plan_cache", {})
+
+
+limit_ok, limit_reason = True, None
+analyze = st.button("Analyze my profile", type="primary")
+if analyze and needs_llm():
+    limit_ok, limit_reason = check_request(
+        st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time()
+    )
+if analyze and not limit_ok:
+    st.warning(limit_reason)
+elif analyze:
     try:
         with st.status("Analyzing...", expanded=True) as status:
             cv_text = st.session_state["cv_text"]
@@ -181,5 +201,5 @@ if st.button("Analyze my profile", type="primary"):
 
 if "analysis" in st.session_state:
     if st.session_state.get("analysis_profile") != profile_key:
-        st.warning("Your profile or language changed. Click 'Analyze my profile' to update.")
+        st.warning("Your profile, language or model changed. Click 'Analyze my profile' to update.")
     show_results(st.session_state["analysis"], st.session_state["learning_plan"])

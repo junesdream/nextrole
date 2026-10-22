@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from nextrole import config
+from nextrole.guard import check_user_input
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
 
@@ -77,7 +78,11 @@ if collection == config.COLLECTION_JOBS:
     label_filter = cols[1].selectbox("Occupation filter", [ALL, *occupations["Occupation"]])
 k = cols[2].slider("Results (k)", 3, 10, 4)
 
-if st.button("Search", type="primary"):
+search = st.button("Search", type="primary")
+guard = check_user_input(question) if search else None
+if guard and not guard.ok:
+    st.warning(guard.reason)
+elif search:
     metadata_filter = None if label_filter == ALL else {"esco_label": label_filter}
     try:
         with st.spinner("Searching..."):

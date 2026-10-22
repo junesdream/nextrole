@@ -149,3 +149,10 @@ All decisions made by me, 2026-10-20/21.
 - Why: Shows the RAG process (E2); a repeatable test proves multi-language support (H4).
 - Alternative: write the language test by hand from screenshots.
 - Learned: Same question in 5 languages -> same top occupation (5/5 passed).
+
+## Step 25: Security layers
+- What: guard.py checks chat and search input (empty, max 2,000 chars, injection patterns) before any LLM call;
+  system prompt rules as second layer; privacy note on the profile page; security_check.py writes docs/security-tests.md.
+- Why: Core requirement (security for the domain, input validation) and M3 (prompt injection); a CV contains personal data.
+- Alternative: rely on the system prompt only (one layer, no proof).
+- Learned: Defense in depth: a regex guard is cheap and blocks obvious attacks, the prompt handles the rest (7/7 passed).

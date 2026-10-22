@@ -15,6 +15,10 @@ def read_pdf(file) -> str:
 
 
 st.title("Profile")
+st.caption(
+    "Your CV is sent to the LLM (via OpenRouter) only for analysis. "
+    "It is stored only in this browser session and not saved on disk."
+)
 
 target_role = st.text_input(
     "Target role",
@@ -45,6 +49,7 @@ if st.button("Save profile", type="primary"):
         errors.append("Please enter a target role.")
     if not cv_text.strip():
         errors.append("The CV is empty. Paste text or upload a PDF with selectable text.")
+    # Length check only: injection patterns would block normal CVs; the system prompt handles them
     elif len(cv_text) > config.MAX_CV_CHARS:
         errors.append(
             f"The CV is too long ({len(cv_text)} chars, max {config.MAX_CV_CHARS})."

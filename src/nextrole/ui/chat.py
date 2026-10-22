@@ -2,6 +2,7 @@
 import streamlit as st
 
 from nextrole.agent import run_chat_stream
+from nextrole.guard import check_user_input
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
@@ -80,7 +81,11 @@ for message in st.session_state["messages"]:
         show_details(message.get("tool_calls", []))
 
 question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'")
-if question:
+guard = check_user_input(question) if question else None
+if guard and not guard.ok:
+    # Rejected input is not added to the history and never reaches the LLM
+    st.warning(guard.reason)
+elif question:
     history = st.session_state["messages"]
     history.append({"role": "user", "content": question})
     with st.chat_message("user"):

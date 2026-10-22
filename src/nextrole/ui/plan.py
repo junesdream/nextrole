@@ -1,5 +1,158 @@
-"""Skill gap & plan page (placeholder)."""
+"""Skill gap & plan page: run the fixed analysis and show a learning plan."""
+from time import perf_counter
+
+import altair as alt
+import pandas as pd
 import streamlit as st
 
+from nextrole.analysis import AnalysisResult, run_analysis
+from nextrole.tools.learning_plan import LearningPlan, create_learning_plan
+
+NICE_TO_HAVE_TOP = 15
+
+
+def skill_table(title: str, skills: list[str], top: int | None = None) -> None:
+    """Table of skills; with top, the rest goes into an expander."""
+    st.markdown(f"**{title}** ({len(skills)})")
+    shown, rest = (skills[:top], skills[top:]) if top else (skills, [])
+    st.dataframe(pd.DataFrame({"Skill": shown}), hide_index=True, width="stretch")
+    if rest:
+        with st.expander(f"{len(rest)} more"):
+            st.dataframe(pd.DataFrame({"Skill": rest}), hide_index=True, width="stretch")
+
+
+def get_analysis(cv_text: str, target_role: str, status) -> AnalysisResult:
+    """Run the analysis once per (cv_text, target_role) and keep it in the session."""
+    cache = st.session_state.setdefault("analysis_cache", {})
+    key = (cv_text, target_role)
+    if key in cache:
+        for name, seconds in cache[key].step_durations.items():
+            st.write(f"{name} – {seconds:.1f} s (saved)")
+        return cache[key]
+
+    def on_step(name: str) -> None:
+        status.update(label=f"Running {name}...")
+
+    def on_step_done(name: str, seconds: float) -> None:
+        # Each finished step stays in the status list with its duration
+        st.write(f"{name} – {seconds:.1f} s")
+
+    cache[key] = run_analysis(cv_text, target_role, on_step=on_step, on_step_done=on_step_done)
+    return cache[key]
+
+
+def get_plan(analysis: AnalysisResult, cv_text: str, language: str, status) -> LearningPlan:
+    """Create the learning plan once per (cv_text, target_role, language)."""
+    cache = st.session_state.setdefault("plan_cache", {})
+    key = (cv_text, analysis.target_role, language)
+    if key in cache:
+        st.write("create_learning_plan (saved)")
+        return cache[key]
+
+    status.update(label="Creating learning plan...")
+    start = perf_counter()
+    cache[key] = create_learning_plan(analysis, language)
+    st.write(f"create_learning_plan – {perf_counter() - start:.1f} s")
+    return cache[key]
+
+
+def votes_chart(votes: dict[str, int]) -> None:
+    """Horizontal bars, largest first: which occupations the role search matched."""
+    df = pd.DataFrame({"Occupation": list(votes), "Search hits": list(votes.values())})
+    chart = (
+        alt.Chart(df)
+        .mark_bar(cornerRadiusEnd=4)
+        .encode(
+            x=alt.X("Search hits:Q", axis=alt.Axis(tickMinStep=1)),
+            y=alt.Y("Occupation:N", sort="-x", title=None),
+            tooltip=["Occupation", "Search hits"],
+        )
+    )
+    st.altair_chart(chart, width="stretch")
+
+
+def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
+    occ = analysis.occupation
+    gap = analysis.gap
+    st.subheader(f"Matched occupation: {occ.occupation}")
+    st.caption(f"Based on {occ.ad_count} job ads for the role '{analysis.target_role}'.")
+
+    cols = st.columns(4)
+    cols[0].metric("Match score", f"{occ.match_score:.0%}")
+    cols[1].metric("Skills you have", len(gap.have))
+    cols[2].metric("Missing (required)", len(gap.missing))
+    cols[3].metric("Missing (nice to have)", len(gap.optional_missing))
+    if occ.match_score < 0.5:
+        st.warning("The occupation match is uncertain. Try a more specific target role.")
+
+    st.markdown("**Occupation votes** (search hits per occupation)")
+    votes_chart(occ.votes)
+
+    cols = st.columns(3)
+    with cols[0]:
+        skill_table("Have", gap.have)
+    with cols[1]:
+        skill_table("Missing", gap.missing)
+    with cols[2]:
+        skill_table("Nice to have", gap.optional_missing, top=NICE_TO_HAVE_TOP)
+
+    with st.expander(f"Covered skills ({len(analysis.coverage.covered)})"):
+        if analysis.coverage.covered:
+            st.dataframe(
+                pd.DataFrame([c.model_dump() for c in analysis.coverage.covered]).rename(
+                    columns={"required_skill": "Required skill", "covered_by": "Covered by", "reason": "Reason"}
+                ),
+                hide_index=True,
+                width="stretch",
+            )
+        else:
+            st.write("No skills were counted as covered.")
+
+    st.subheader("Learning plan")
+    st.write(plan.summary)
+    for i, step in enumerate(plan.steps, 1):
+        with st.container(border=True):
+            st.markdown(f"**{i}. {step.skill}** · {step.duration_weeks} weeks")
+            st.markdown(f"**Why:** {step.why}")
+            st.markdown(f"**Action:** {step.action}")
+            if step.evidence_ad_ids:
+                st.caption("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids))
+
+    with st.expander(f"Sources ({len(analysis.jobs.hits)} job ads)"):
+        for h in analysis.jobs.hits:
+            st.markdown(f"**Ad {h.ad_id}** · {h.esco_label} · distance {h.score:.3f}")
+            st.caption(h.snippet)
+
+
 st.title("Skill gap & plan")
-st.info("Coming soon")
+
+if not st.session_state.get("cv_text") or not st.session_state.get("target_role"):
+    st.info("Please save your profile first")
+    st.stop()
+
+st.caption(f"Target role: {st.session_state['target_role']}")
+profile_key = (
+    st.session_state["cv_text"],
+    st.session_state["target_role"],
+    st.session_state["language"],
+)
+
+if st.button("Analyze my profile", type="primary"):
+    try:
+        with st.status("Analyzing...", expanded=True) as status:
+            cv_text = st.session_state["cv_text"]
+            analysis = get_analysis(cv_text, st.session_state["target_role"], status)
+            plan = get_plan(analysis, cv_text, st.session_state["language"], status)
+            status.update(label="Done", state="complete", expanded=False)
+    except (RuntimeError, ValueError) as e:
+        st.error(f"Sorry, the analysis failed: {e}")
+    else:
+        # Result shown on reruns (e.g. opening an expander) without clicking again
+        st.session_state["analysis"] = analysis
+        st.session_state["learning_plan"] = plan
+        st.session_state["analysis_profile"] = profile_key
+
+if "analysis" in st.session_state:
+    if st.session_state.get("analysis_profile") != profile_key:
+        st.warning("Your profile or language changed. Click 'Analyze my profile' to update.")
+    show_results(st.session_state["analysis"], st.session_state["learning_plan"])

@@ -135,3 +135,10 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: faster model (less reliable tool calling), only a spinner (no insight into steps).
 - Learned: Measure with `time`; perceived speed depends on feedback, not only on real speed.
 
+## Step 23: Analysis page and speed
+- What: Skill gap & plan page with metrics, occupation vote chart, tables and learning plan cards (no invented URLs);
+  batch embeddings in map_to_esco, coverage check on required skills only, st.cache_data, duration per step;
+  watchdog + runOnSave for auto reload.
+- Why: First run ~20 s (two LLM calls take ~16 s); same profile again is instant.
+- Alternative: run the analysis through the chat agent (slower, less structured).
+- Learned: Measure each step before optimizing; LLM calls dominate, not the vector search.

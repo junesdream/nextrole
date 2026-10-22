@@ -9,6 +9,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.analysis import gap_with_coverage
 from nextrole.prompts import CAREER_COACH_SYSTEM
 from nextrole.rag.query_translation import QueryPlan, multi_query_search
 from nextrole.tools.cv_skills import extract_skills as _extract_skills
@@ -18,8 +19,6 @@ from nextrole.tools.job_search import search_job_postings as _search_job_posting
 from nextrole.tools.occupation import (
     get_occupation_requirements as _get_occupation_requirements,
 )
-from nextrole.tools.skill_coverage import check_skill_coverage
-from nextrole.tools.skill_gap import compute_skill_gap as _compute_skill_gap
 
 
 class KnowledgeHit(BaseModel):
@@ -90,10 +89,7 @@ def compute_skill_gap(
         required_skills: The "required" list from get_occupation_requirements.
         optional_skills: The "optional" list from get_occupation_requirements.
     """
-    coverage = check_skill_coverage(user_skills, required_skills + (optional_skills or []))
-    # Covered skills count as skills the user has
-    extended = user_skills + [c.required_skill for c in coverage.covered]
-    gap = _compute_skill_gap(extended, required_skills, optional_skills)
+    coverage, gap = gap_with_coverage(user_skills, required_skills, optional_skills)
     return {**gap.model_dump(), "coverage": coverage.model_dump()["covered"]}
 
 

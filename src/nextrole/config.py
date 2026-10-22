@@ -22,8 +22,18 @@ OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY")
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 
 # --- Models ---
+# Embeddings stay the same for every LLM: the vector DB was built with this model
 EMBEDDING_MODEL = "openai/text-embedding-3-small"  # decision 21.10.
-LLM_MODEL = "openai/gpt-5-mini"
+LLM_MODEL = "openai/gpt-5-mini"  # default
+
+# Models the user can choose in the sidebar (label -> OpenRouter id)
+AVAILABLE_MODELS = {
+    "OpenAI GPT-5 mini": "openai/gpt-5-mini",
+    "Anthropic Claude Haiku 5.5": "anthropic/claude-haiku-5.5",
+    "Google Gemini 3.8 Flash": "google/gemini-3.8-flash",
+}
+# Send the OpenRouter reasoning parameter (effort "low") only to these models
+REASONING_LOW_MODELS = {"openai/gpt-5-mini"}
 
 # --- Languages (decision 21.10.: A+) ---
 SUPPORTED_LANGUAGES = {
@@ -54,6 +64,12 @@ ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance 
 # USD per 1M tokens; check current prices on openrouter.ai/models
 PRICES_PER_1M = {
     "openai/gpt-5-mini": {"input": 0.25, "output": 2.00},
+    "anthropic/claude-haiku-5.5": {"input": 0.10, "output": 0.50},
+    "google/gemini-3.8-flash": {"input": 0.75, "output": 3.75},  # 50% promo price on 2026-10-22
     "openai/text-embedding-3-small": {"input": 0.02, "output": 0.0},
 }
 LOG_DIR = PROJECT_ROOT / "logs"
+
+# --- Limits (per browser session) ---
+RATE_LIMIT_PER_MINUTE = 5  # user requests (chat turn, analysis, search) per 60 s
+SESSION_BUDGET_USD = 0.50

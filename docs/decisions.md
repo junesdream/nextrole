@@ -175,3 +175,12 @@ All decisions made by me, 2026-10-20/21.
 - Why: Cost transparency and debugging; one analysis costs about $0.01–0.02.
 - Alternative: LangSmith tracing (external service, extra account).
 - Learned: Input tokens grow with every chat turn; embedding calls are not tracked by LLM callbacks.
+
+## Step 29: Help, multi-model, limits (E4, M1, M9)
+- What: Help page (first page) + example question buttons; model choice GPT-5 mini / Claude Haiku 5.5 / Gemini 3.8 Flash
+  via OpenRouter; rate limit 5 requests/min and USD 0.50 budget per session; optional own API key (session only, never logged);
+  runtime.py passes model and key into tool threads.
+- Why: Covers Easy 4, Medium 1 and Medium 9; protects the OpenRouter budget.
+- Alternative: model in config only (no choice in the UI); limits only in the provider dashboard.
+- Learned: Agent tools run in separate threads and cannot see st.session_state -> context variables are needed.
+  The embedding model must stay fixed, because the vector DB was built with it.

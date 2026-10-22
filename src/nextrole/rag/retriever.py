@@ -5,14 +5,15 @@ from langchain_core.documents import Document
 from langchain_openai import OpenAIEmbeddings
 
 from nextrole import config
+from nextrole.runtime import get_api_key
 
 
 def get_embeddings() -> OpenAIEmbeddings:
-    # Same settings as ingest, so query and document vectors match
+    # Same settings as ingest, so query and document vectors match (for every LLM)
     return OpenAIEmbeddings(
         model=config.EMBEDDING_MODEL,
         base_url=config.OPENROUTER_BASE_URL,
-        api_key=config.OPENROUTER_API_KEY,
+        api_key=get_api_key(),
         check_embedding_ctx_length=False,
     )
 

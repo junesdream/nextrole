@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from nextrole import config
 from nextrole.monitoring import with_step
 from nextrole.prompts import EXTRACT_SKILLS_SYSTEM
+from nextrole.runtime import current_model, get_api_key
 
 
 class ExtractedSkills(BaseModel):
@@ -16,14 +17,17 @@ class ExtractedSkills(BaseModel):
     skills: list[str]  # skill names found in the CV
 
 
-def get_llm() -> ChatOpenAI:
+def get_llm(model: str | None = None) -> ChatOpenAI:
+    """LLM via OpenRouter: given model, else the model chosen in this session, else the default."""
+    model = model or current_model()
+    # OpenRouter reasoning parameter: low effort for faster answers (only where it helps)
+    extra_body = {"reasoning": {"effort": "low"}} if model in config.REASONING_LOW_MODELS else None
     # No temperature set: some models (e.g. gpt-5-mini) only accept the default
     return ChatOpenAI(
-        model=config.LLM_MODEL,
+        model=model,
         base_url=config.OPENROUTER_BASE_URL,
-        api_key=config.OPENROUTER_API_KEY,
-        # OpenRouter reasoning parameter: low effort for faster answers
-        extra_body={"reasoning": {"effort": "low"}},
+        api_key=get_api_key(),
+        extra_body=extra_body,
     )
 
 

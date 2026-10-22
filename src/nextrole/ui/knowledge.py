@@ -1,9 +1,12 @@
 """Knowledge base page: what is in Chroma, and a search that shows the RAG steps."""
+import time
+
 import pandas as pd
 import streamlit as st
 
 from nextrole import config
 from nextrole.guard import check_user_input
+from nextrole.limits import check_request
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
 
@@ -80,8 +83,15 @@ k = cols[2].slider("Results (k)", 3, 10, 4)
 
 search = st.button("Search", type="primary")
 guard = check_user_input(question) if search else None
+limit_ok, limit_reason = (
+    check_request(st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time())
+    if guard and guard.ok
+    else (True, None)
+)
 if guard and not guard.ok:
     st.warning(guard.reason)
+elif not limit_ok:
+    st.warning(limit_reason)
 elif search:
     metadata_filter = None if label_filter == ALL else {"esco_label": label_filter}
     try:

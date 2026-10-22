@@ -1,4 +1,5 @@
 """Chat page: talk to the career coach agent about the saved profile."""
+import time
 from datetime import date
 
 import streamlit as st
@@ -6,6 +7,8 @@ import streamlit as st
 from nextrole.agent import run_chat_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
+from nextrole.limits import check_request
+from nextrole.ui import EXAMPLE_QUESTIONS
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
@@ -95,12 +98,30 @@ for message in st.session_state["messages"]:
         usage_caption(message.get("usage"))
         show_details(message.get("tool_calls", []))
 
-question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'")
+# Example questions while the chat is empty; a click sends the question
+examples = st.empty()
+clicked = None
+if not st.session_state["messages"]:
+    with examples.container():
+        st.markdown("**Try one of these:**")
+        for col, example in zip(st.columns(len(EXAMPLE_QUESTIONS)), EXAMPLE_QUESTIONS):
+            if col.button(example, width="stretch"):
+                clicked = example
+
+question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'") or clicked
 guard = check_user_input(question) if question else None
+limit_ok, limit_reason = (
+    check_request(st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time())
+    if guard and guard.ok
+    else (True, None)
+)
 if guard and not guard.ok:
     # Rejected input is not added to the history and never reaches the LLM
     st.warning(guard.reason)
+elif not limit_ok:
+    st.warning(limit_reason)
 elif question:
+    examples.empty()
     history = st.session_state["messages"]
     history.append({"role": "user", "content": question})
     with st.chat_message("user"):

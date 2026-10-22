@@ -1,10 +1,12 @@
 """Tool: extract skills from a CV with an LLM (structured output)."""
 import openai
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.monitoring import with_step
 from nextrole.prompts import EXTRACT_SKILLS_SYSTEM
 
 
@@ -25,7 +27,7 @@ def get_llm() -> ChatOpenAI:
     )
 
 
-def extract_skills(cv_text: str) -> ExtractedSkills:
+def extract_skills(cv_text: str, run_config: RunnableConfig | None = None) -> ExtractedSkills:
     if not cv_text or not cv_text.strip():
         raise ValueError("CV text must not be empty.")
     if len(cv_text) > config.MAX_CV_CHARS:
@@ -37,7 +39,7 @@ def extract_skills(cv_text: str) -> ExtractedSkills:
     # CV goes in the user message only; the system prompt says to treat it as data
     messages = [SystemMessage(EXTRACT_SKILLS_SYSTEM), HumanMessage(cv_text)]
     try:
-        return llm.invoke(messages)
+        return llm.invoke(messages, config=with_step(run_config, "extract_skills"))
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for skill extraction failed ({type(e).__name__}): {e}"

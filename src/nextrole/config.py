@@ -49,3 +49,11 @@ REQUIRED_SKILL_SHARE = 0.3  # skill in >= 30% of an occupation's ads -> required
 MAX_CV_CHARS = 20000  # longer CVs are rejected (cost + prompt size)
 MAX_MESSAGE_CHARS = 2000  # longer chat messages / search questions are rejected
 ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance <= this
+
+# --- Monitoring ---
+# USD per 1M tokens; check current prices on openrouter.ai/models
+PRICES_PER_1M = {
+    "openai/gpt-5-mini": {"input": 0.25, "output": 2.00},
+    "openai/text-embedding-3-small": {"input": 0.02, "output": 0.0},
+}
+LOG_DIR = PROJECT_ROOT / "logs"

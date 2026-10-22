@@ -5,11 +5,13 @@ from collections.abc import Iterator
 import openai
 from langchain.agents import create_agent
 from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel
 
 from nextrole import config
 from nextrole.analysis import gap_with_coverage
+from nextrole.monitoring import UsageTracker, logger, with_step
 from nextrole.prompts import CAREER_COACH_SYSTEM
 from nextrole.rag.query_translation import QueryPlan, multi_query_search
 from nextrole.tools.cv_skills import extract_skills as _extract_skills
@@ -153,11 +155,13 @@ def _parse(content):
         return content
 
 
-def run_chat(messages: list[dict], language: str) -> dict:
+def run_chat(messages: list[dict], language: str, run_config: RunnableConfig | None = None) -> dict:
     """Run one agent turn. messages: [{"role": "user"|"assistant", "content": str}, ...]."""
     agent = build_agent(language)
+    logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
     try:
-        state = agent.invoke({"messages": messages})
+        # Callbacks in run_config also reach the LLM calls inside the tools
+        state = agent.invoke({"messages": messages}, config=with_step(run_config, "chat"))
     except openai.APIError as e:
         raise RuntimeError(f"LLM call for the career coach failed ({type(e).__name__}): {e}") from e
 
@@ -178,7 +182,9 @@ def run_chat(messages: list[dict], language: str) -> dict:
     return {"answer": state["messages"][-1].text, "tool_calls": tool_calls}
 
 
-def run_chat_stream(messages: list[dict], language: str) -> Iterator[dict]:
+def run_chat_stream(
+    messages: list[dict], language: str, run_config: RunnableConfig | None = None
+) -> Iterator[dict]:
     """Run one agent turn and yield events while it runs (for the UI).
 
     Events: {"type": "tool_start", "id", "name", "args"},
@@ -186,9 +192,13 @@ def run_chat_stream(messages: list[dict], language: str) -> Iterator[dict]:
             {"type": "answer", "text"}.
     """
     agent = build_agent(language)
+    logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
     try:
         # "updates" yields {node_name: state_update} after each step
-        for chunk in agent.stream({"messages": messages}, stream_mode="updates"):
+        stream = agent.stream(
+            {"messages": messages}, config=with_step(run_config, "chat"), stream_mode="updates"
+        )
+        for chunk in stream:
             for update in chunk.values():
                 if not isinstance(update, dict):
                     continue
@@ -220,12 +230,15 @@ Hobby projects: data analysis with Python and SQL.
 Built a small website with React. Version control with Git."""
     question = "I want to become a web developer. What am I missing?"
 
+    tracker = UsageTracker()
     result = run_chat(
         [{"role": "user", "content": f"My CV:\n{sample_cv}\n\n{question}"}],
         language="Deutsch",
+        run_config={"callbacks": [tracker]},
     )
     print("Tool calls:")
     for i, call in enumerate(result["tool_calls"], 1):
         print(f"  {i}. {call['name']}")
     print("\nAnswer:")
     print(result["answer"])
+    print(f"\nUsage: {tracker.totals()}")

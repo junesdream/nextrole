@@ -43,6 +43,17 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
     return list(sources.values())
 
 
+def usage_caption(usage: dict | None) -> None:
+    if usage:
+        tokens = usage["input_tokens"] + usage["output_tokens"]
+        st.caption(f"{tokens:,} tokens · ${usage['cost']:.4f}")
+
+
+def usage_diff(before: dict, after: dict) -> dict:
+    """Tokens and cost of one answer = tracker totals after minus before."""
+    return {key: after[key] - before[key] for key in ("input_tokens", "output_tokens", "cost")}
+
+
 def show_details(tool_calls: list[dict]) -> None:
     """Expanders below an answer: tool calls and sources."""
     if not tool_calls:
@@ -81,6 +92,7 @@ st.caption(f"Target role: {st.session_state['target_role']}")
 for message in st.session_state["messages"]:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
+        usage_caption(message.get("usage"))
         show_details(message.get("tool_calls", []))
 
 question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'")
@@ -97,9 +109,15 @@ elif question:
     with st.chat_message("assistant"):
         answer = ""
         tool_calls: list[dict] = []
+        tracker = st.session_state["usage"]
+        before = tracker.totals()
         try:
             with st.status("Thinking...", expanded=True) as status:
-                events = run_chat_stream(build_agent_messages(history), st.session_state["language"])
+                events = run_chat_stream(
+                    build_agent_messages(history),
+                    st.session_state["language"],
+                    run_config={"callbacks": [tracker]},
+                )
                 for event in events:
                     if event["type"] == "tool_start":
                         # Show each step live while the agent works
@@ -121,9 +139,11 @@ elif question:
             # Keep the history so the user can try again
             st.error(f"Sorry, something went wrong: {e}")
         else:
+            usage = usage_diff(before, tracker.totals())
             st.markdown(answer)
+            usage_caption(usage)
             show_details(tool_calls)
-            history.append({"role": "assistant", "content": answer, "tool_calls": tool_calls})
+            history.append({"role": "assistant", "content": answer, "tool_calls": tool_calls, "usage": usage})
 
 # Export at the end, so the newest answer is included
 messages = st.session_state["messages"]

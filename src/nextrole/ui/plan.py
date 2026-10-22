@@ -39,7 +39,10 @@ def get_analysis(cv_text: str, target_role: str, status) -> AnalysisResult:
         # Each finished step stays in the status list with its duration
         st.write(f"{name} – {seconds:.1f} s")
 
-    cache[key] = run_analysis(cv_text, target_role, on_step=on_step, on_step_done=on_step_done)
+    cache[key] = run_analysis(
+        cv_text, target_role, on_step=on_step, on_step_done=on_step_done,
+        run_config={"callbacks": [st.session_state["usage"]]},
+    )
     return cache[key]
 
 
@@ -53,7 +56,9 @@ def get_plan(analysis: AnalysisResult, cv_text: str, language: str, status) -> L
 
     status.update(label="Creating learning plan...")
     start = perf_counter()
-    cache[key] = create_learning_plan(analysis, language)
+    cache[key] = create_learning_plan(
+        analysis, language, run_config={"callbacks": [st.session_state["usage"]]}
+    )
     st.write(f"create_learning_plan – {perf_counter() - start:.1f} s")
     return cache[key]
 

@@ -168,3 +168,10 @@ All decisions made by me, 2026-10-20/21.
 - Why: Users keep their plan and conversation; covers Easy 1 and Medium 7.
 - Alternative: copy-paste from the UI.
 - Learned: Export functions are pure functions -> easy to test without the UI.
+
+## Step 28: Token usage, cost and logging (M5, M10)
+- What: UsageTracker (LangChain callback) per session: tokens and cost per answer and per session in the UI;
+  rotating log file logs/nextrole.log (step, model, tokens, cost, duration, errors); prices in config.py.
+- Why: Cost transparency and debugging; one analysis costs about $0.01–0.02.
+- Alternative: LangSmith tracing (external service, extra account).
+- Learned: Input tokens grow with every chat turn; embedding calls are not tracked by LLM callbacks.

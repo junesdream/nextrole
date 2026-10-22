@@ -162,3 +162,9 @@ All decisions made by me, 2026-10-20/21.
 - Why: Edge cases are an evaluation criterion; tests run in seconds and cost nothing.
 - Alternative: only manual tests in the app.
 - Learned: Pure functions without API calls are the easiest to test.
+
+## Step 27: History and export (E1, M7)
+- What: export.py: chat as JSON/Markdown, learning plan as PDF (fpdf2)/CSV/JSON; download buttons in chat sidebar and plan page; 5 tests.
+- Why: Users keep their plan and conversation; covers Easy 1 and Medium 7.
+- Alternative: copy-paste from the UI.
+- Learned: Export functions are pure functions -> easy to test without the UI.

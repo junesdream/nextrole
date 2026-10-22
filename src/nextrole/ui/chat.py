@@ -1,7 +1,10 @@
 """Chat page: talk to the career coach agent about the saved profile."""
+from datetime import date
+
 import streamlit as st
 
 from nextrole.agent import run_chat_stream
+from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
 
 SNIPPET_CHARS = 300
@@ -121,3 +124,24 @@ elif question:
             st.markdown(answer)
             show_details(tool_calls)
             history.append({"role": "assistant", "content": answer, "tool_calls": tool_calls})
+
+# Export at the end, so the newest answer is included
+messages = st.session_state["messages"]
+if messages:
+    with st.sidebar:
+        role = st.session_state["target_role"]
+        day = date.today().isoformat()
+        st.download_button(
+            "Export chat (JSON)",
+            chat_to_json(messages, role),
+            file_name=f"nextrole-chat-{day}.json",
+            mime="application/json",
+            on_click="ignore",
+        )
+        st.download_button(
+            "Export chat (Markdown)",
+            chat_to_markdown(messages, role),
+            file_name=f"nextrole-chat-{day}.md",
+            mime="text/markdown",
+            on_click="ignore",
+        )

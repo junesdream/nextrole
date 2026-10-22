@@ -1,4 +1,5 @@
 """Skill gap & plan page: run the fixed analysis and show a learning plan."""
+from datetime import date
 from time import perf_counter
 
 import altair as alt
@@ -6,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from nextrole.analysis import AnalysisResult, run_analysis
+from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.tools.learning_plan import LearningPlan, create_learning_plan
 
 NICE_TO_HAVE_TOP = 15
@@ -71,6 +73,24 @@ def votes_chart(votes: dict[str, int]) -> None:
     st.altair_chart(chart, width="stretch")
 
 
+def download_buttons(plan: LearningPlan, analysis: AnalysisResult) -> None:
+    name = f"nextrole-plan-{date.today().isoformat()}"
+    cols = st.columns(3)
+    # on_click="ignore": downloading does not rerun the page
+    cols[0].download_button(
+        "Download plan (PDF)", plan_to_pdf(plan, analysis),
+        file_name=f"{name}.pdf", mime="application/pdf", on_click="ignore",
+    )
+    cols[1].download_button(
+        "Download plan (CSV)", plan_to_csv(plan, analysis.target_role),
+        file_name=f"{name}.csv", mime="text/csv", on_click="ignore",
+    )
+    cols[2].download_button(
+        "Download plan (JSON)", plan_to_json(plan, analysis),
+        file_name=f"{name}.json", mime="application/json", on_click="ignore",
+    )
+
+
 def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
     occ = analysis.occupation
     gap = analysis.gap
@@ -112,11 +132,13 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
     st.write(plan.summary)
     for i, step in enumerate(plan.steps, 1):
         with st.container(border=True):
-            st.markdown(f"**{i}. {step.skill}** · {step.duration_weeks} weeks")
+            unit = "week" if step.duration_weeks == 1 else "weeks"
+            st.markdown(f"**{i}. {step.skill}** · {step.duration_weeks} {unit}")
             st.markdown(f"**Why:** {step.why}")
             st.markdown(f"**Action:** {step.action}")
             if step.evidence_ad_ids:
                 st.caption("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids))
+    download_buttons(plan, analysis)
 
     with st.expander(f"Sources ({len(analysis.jobs.hits)} job ads)"):
         for h in analysis.jobs.hits:

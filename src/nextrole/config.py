@@ -24,6 +24,9 @@ OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 # --- Models ---
 # Embeddings stay the same for every LLM: the vector DB was built with this model
 EMBEDDING_MODEL = "openai/text-embedding-3-small"  # decision 21.10.
+# Texts per embedding API request (OpenRouter max 300,000 tokens per request;
+# 200 full ads of max ~1,000 tokens each stay below it)
+EMBEDDING_BATCH_SIZE = 200
 LLM_MODEL = "openai/gpt-5-mini"  # default
 
 # Models the user can choose in the sidebar (label -> OpenRouter id)
@@ -47,6 +50,10 @@ SUPPORTED_LANGUAGES = {
 # --- Vector DB (Chroma) ---
 CHROMA_DIR = PROJECT_ROOT / "data" / "chroma_db"
 COLLECTION_JOBS = "job_postings"
+COLLECTION_JOBS_FULL = "job_postings_full"  # 1 ad = 1 document (A/B test vs. chunks)
+# Job ads for agent and analysis: full ads (A) won on context precision/recall,
+# see docs/rag-evaluation.md ("Decision"). The knowledge base page keeps chunks (B) as default.
+COLLECTION_JOBS_AGENT = COLLECTION_JOBS_FULL
 COLLECTION_SKILLS = "skills"
 COLLECTION_OCCUPATIONS = "occupations"
 

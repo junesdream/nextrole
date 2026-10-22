@@ -1,0 +1,145 @@
+[
+  {
+    "occupation": "Information and communications technology service managers",
+    "ads": 162,
+    "question": "What skills does an information and communication technology service manager need?",
+    "reference": "An information and communication technology service manager needs these skills: create solutions to problems, maintain relationship with suppliers, computer programming, recruit employees, database, identify suppliers, online analytical processing, administer ICT system, manage budgets, cost management.",
+    "reference_skills": [
+      "create solutions to problems",
+      "maintain relationship with suppliers",
+      "computer programming",
+      "recruit employees",
+      "database",
+      "identify suppliers",
+      "online analytical processing",
+      "administer ICT system",
+      "manage budgets",
+      "cost management"
+    ]
+  },
+  {
+    "occupation": "Systems analysts",
+    "ads": 162,
+    "question": "What skills does a system analyst need?",
+    "reference": "A system analyst needs these skills: computer programming, business ICT systems, create solutions to problems, database, online analytical processing, analyse software specifications, process data, develop creative ideas, hardware components, report analysis results.",
+    "reference_skills": [
+      "computer programming",
+      "business ICT systems",
+      "create solutions to problems",
+      "database",
+      "online analytical processing",
+      "analyse software specifications",
+      "process data",
+      "develop creative ideas",
+      "hardware components",
+      "report analysis results"
+    ]
+  },
+  {
+    "occupation": "Database and network professionals not elsewhere classified",
+    "ads": 153,
+    "question": "What skills does a database and network professional not elsewhere classified need?",
+    "reference": "A database and network professional not elsewhere classified needs these skills: create solutions to problems, computer programming, project management, use software design patterns, provide information, develop creative ideas, cloud technologies, perform data analysis, SAP R3, analyse business requirements.",
+    "reference_skills": [
+      "create solutions to problems",
+      "computer programming",
+      "project management",
+      "use software design patterns",
+      "provide information",
+      "develop creative ideas",
+      "cloud technologies",
+      "perform data analysis",
+      "SAP R3",
+      "analyse business requirements"
+    ]
+  },
+  {
+    "occupation": "Graphic and multimedia designers",
+    "ads": 117,
+    "question": "What skills does a graphic and multimedia designer need?",
+    "reference": "A graphic and multimedia designer needs these skills: brainstorm ideas, develop creative ideas, use creative suite software, computer programming, design prototypes, graphics editor software, use spreadsheets software, develop animations, assist customers.",
+    "reference_skills": [
+      "brainstorm ideas",
+      "develop creative ideas",
+      "use creative suite software",
+      "computer programming",
+      "design prototypes",
+      "graphics editor software",
+      "use spreadsheets software",
+      "develop animations",
+      "assist customers"
+    ]
+  },
+  {
+    "occupation": "Software and applications developers and analysts not elsewhere classified",
+    "ads": 112,
+    "question": "What skills does a software and application developer and analyst not elsewhere classified need?",
+    "reference": "A software and application developer and analyst not elsewhere classified needs these skills: computer programming, quality standards, database, administer ICT system, report analysis results, process data, perform data analysis, hardware components, cloud technologies, Java.",
+    "reference_skills": [
+      "computer programming",
+      "quality standards",
+      "database",
+      "administer ICT system",
+      "report analysis results",
+      "process data",
+      "perform data analysis",
+      "hardware components",
+      "cloud technologies",
+      "Java"
+    ]
+  },
+  {
+    "occupation": "Software developers",
+    "ads": 95,
+    "question": "What skills does a software developer need?",
+    "reference": "A software developer needs these skills: computer programming, analyse software specifications, project management, use software design patterns, use object-oriented programming, develop creative ideas, Java, use scripting programming, SQL, cloud technologies.",
+    "reference_skills": [
+      "computer programming",
+      "analyse software specifications",
+      "project management",
+      "use software design patterns",
+      "use object-oriented programming",
+      "develop creative ideas",
+      "Java",
+      "use scripting programming",
+      "SQL",
+      "cloud technologies"
+    ]
+  },
+  {
+    "occupation": "Web and multimedia developers",
+    "ads": 85,
+    "question": "What skills does a web and multimedia developer need?",
+    "reference": "A web and multimedia developer needs these skills: develop creative ideas, computer programming, use spreadsheets software, analyse software specifications, use software design patterns, use object-oriented programming, design user interface, Java, graphics editor software, web analytics.",
+    "reference_skills": [
+      "develop creative ideas",
+      "computer programming",
+      "use spreadsheets software",
+      "analyse software specifications",
+      "use software design patterns",
+      "use object-oriented programming",
+      "design user interface",
+      "Java",
+      "graphics editor software",
+      "web analytics"
+    ]
+  },
+  {
+    "occupation": "Database designers and administrators",
+    "ads": 75,
+    "question": "What skills does a database designer and administrator need?",
+    "reference": "A database designer and administrator needs these skills: create solutions to problems, computer programming, database, SQL, manage database, online analytical processing, administer ICT system, use scripting programming, use software design patterns, database management systems.",
+    "reference_skills": [
+      "create solutions to problems",
+      "computer programming",
+      "database",
+      "SQL",
+      "manage database",
+      "online analytical processing",
+      "administer ICT system",
+      "use scripting programming",
+      "use software design patterns",
+      "database management systems"
+    ]
+  }
+]

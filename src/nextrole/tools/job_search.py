@@ -11,7 +11,7 @@ class JobHit(BaseModel):
     ad_id: int        # row index in the JobSet CSV
     esco_label: str
     score: float      # Chroma distance (lower = more similar)
-    snippet: str      # start of the best-matching chunk
+    snippet: str      # first SNIPPET_CHARS chars of the ad
 
 
 class JobSearchResult(BaseModel):
@@ -31,10 +31,10 @@ def search_job_postings(
 
     metadata_filter = {"esco_label": esco_label} if esco_label else None
     results = retriever.search(
-        config.COLLECTION_JOBS, role.strip(), k, metadata_filter=metadata_filter
+        config.COLLECTION_JOBS_AGENT, role.strip(), k, metadata_filter=metadata_filter
     )
 
-    # Results come sorted by distance, so the first chunk per ad is its best one
+    # Sorted by distance: the first hit per ad is its best (with full ads there is one per ad anyway)
     hits: dict[int, JobHit] = {}
     for doc, score in results:
         ad_id = int(doc.metadata["ad_id"])

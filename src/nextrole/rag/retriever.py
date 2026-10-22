@@ -9,12 +9,13 @@ from nextrole.runtime import get_api_key
 
 
 def get_embeddings() -> OpenAIEmbeddings:
-    # Same settings as ingest, so query and document vectors match (for every LLM)
+    """The one embedding setup for ingest and search, so query and document vectors match (for every LLM)."""
     return OpenAIEmbeddings(
         model=config.EMBEDDING_MODEL,
         base_url=config.OPENROUTER_BASE_URL,
         api_key=get_api_key(),
         check_embedding_ctx_length=False,
+        chunk_size=config.EMBEDDING_BATCH_SIZE,  # texts per API request, not text chunking
     )
 
 

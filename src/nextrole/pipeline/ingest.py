@@ -1,4 +1,9 @@
-"""Build the Chroma knowledge base (job_postings, skills, occupations) from JobSet."""
+"""Build the Chroma knowledge base (job_postings, skills, occupations) from JobSet.
+
+Run: uv run python -m nextrole.pipeline.ingest
+     uv run python -m nextrole.pipeline.ingest --only-full   (only job_postings_full)
+"""
+import argparse
 import sys
 from collections import Counter
 
@@ -10,6 +15,7 @@ from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from nextrole import config
+from nextrole.rag.retriever import get_embeddings
 
 SHORT_AD_CHARS = 200
 
@@ -60,6 +66,22 @@ def build_job_docs(df: pd.DataFrame) -> list[Document]:
     return docs
 
 
+def build_full_job_docs(df: pd.DataFrame) -> list[Document]:
+    """1 ad = 1 document (no split), same metadata as the chunks; for the chunking A/B test."""
+    return [
+        Document(
+            page_content=row["job_ad"],
+            metadata={
+                "ad_id": int(idx),
+                "esco_id": int(row["esco_id"]),
+                "esco_label": row["esco_label"],
+                "chunk_index": 0,
+            },
+        )
+        for idx, row in df.iterrows()
+    ]
+
+
 def build_skill_docs(df: pd.DataFrame) -> list[Document]:
     # Count each skill once per ad
     counts = Counter(skill for skills in df["skills"] for skill in set(skills))
@@ -104,24 +126,34 @@ def store(name: str, docs: list[Document], embeddings: OpenAIEmbeddings) -> int:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Build the Chroma collections.")
+    parser.add_argument(
+        "--only-full",
+        action="store_true",
+        help=f"Only build '{config.COLLECTION_JOBS_FULL}'; other collections stay unchanged.",
+    )
+    args = parser.parse_args()
+
     if not config.OPENROUTER_API_KEY:
         sys.exit("Error: OPENROUTER_API_KEY is missing. Add it to .env (see .env.example).")
 
     df = load_data()
-    report_short_ads(df)
 
-    collections = {
-        config.COLLECTION_JOBS: build_job_docs(df),
-        config.COLLECTION_SKILLS: build_skill_docs(df),
-        config.COLLECTION_OCCUPATIONS: build_occupation_docs(df),
-    }
+    if args.only_full:
+        # store() recreates only the collections named here
+        collections = {config.COLLECTION_JOBS_FULL: build_full_job_docs(df)}
+    else:
+        report_short_ads(df)
+        collections = {
+            config.COLLECTION_JOBS: build_job_docs(df),
+            config.COLLECTION_SKILLS: build_skill_docs(df),
+            config.COLLECTION_OCCUPATIONS: build_occupation_docs(df),
+        }
+    # Show what will be (re)built, so a missing flag is easy to spot
+    print(f"Building collections: {', '.join(collections)} (--only-full={args.only_full})")
 
-    embeddings = OpenAIEmbeddings(
-        model=config.EMBEDDING_MODEL,
-        base_url=config.OPENROUTER_BASE_URL,
-        api_key=config.OPENROUTER_API_KEY,
-        check_embedding_ctx_length=False,
-    )
+    # Shared setup with the search side (same model, batch size)
+    embeddings = get_embeddings()
 
     config.CHROMA_DIR.mkdir(parents=True, exist_ok=True)
     counts = {}

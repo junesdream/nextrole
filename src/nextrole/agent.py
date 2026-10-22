@@ -116,7 +116,7 @@ def search_knowledge(question: str) -> dict:
     Args:
         question: The user's question.
     """
-    plan, results = multi_query_search(config.COLLECTION_JOBS, question)
+    plan, results = multi_query_search(config.COLLECTION_JOBS_AGENT, question)
     hits = [
         KnowledgeHit(
             ad_id=int(doc.metadata["ad_id"]),

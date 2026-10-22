@@ -1,4 +1,5 @@
 """Tool: map free-text CV skills to the closest ESCO skill names."""
+import openai
 from pydantic import BaseModel
 
 from nextrole import config
@@ -22,9 +23,19 @@ def map_to_esco(skills: list[str]) -> EscoMapping:
     if not skills:
         raise ValueError("Skill list must not be empty.")
 
+    store = retriever.get_store(config.COLLECTION_SKILLS)
+    # One embedding call for all skills instead of one per skill
+    try:
+        vectors = retriever.get_embeddings().embed_documents(skills)
+    except openai.APIError as e:
+        raise RuntimeError(
+            f"Embedding API call for ESCO mapping failed ({type(e).__name__}): {e}"
+        ) from e
+
     matches = []
-    for skill in skills:
-        results = retriever.search(config.COLLECTION_SKILLS, skill, k=1)
+    for skill, vector in zip(skills, vectors):
+        # Local Chroma query, no API call; score is the distance (lower = more similar)
+        results = store.similarity_search_by_vector_with_relevance_scores(vector, k=1)
         if not results:
             raise ValueError(f"No ESCO skill found for {skill!r}. Is the knowledge base built?")
         doc, score = results[0]

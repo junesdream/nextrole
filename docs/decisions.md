@@ -116,3 +116,16 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: HyDE, translation only (no multi-query).
 - Learned: Multi-query finds results that a single query misses; detection + translation + variants fit in one structured call.
 
+## Step 20: Agent with tool calling
+- What: LangChain v1 create_agent with 6 tools (5 domain tools + search_knowledge), system prompt with workflow and answer language.
+- Why: The LLM chooses the tools itself; the UI can show every tool call and its result.
+- Alternative: fixed pipeline without LLM tool choice (no real tool calling).
+- Learned: The agent called all tools in the planned order; limitation: ESCO names differ ("SQL" vs "use query languages").
+
+## Step 21: Skill coverage check (problem fix)
+- Problem: The agent listed "SQL" as missing, because the role requires "use query languages" (different ESCO name).
+- What: check_skill_coverage (LLM, structured output) runs before compute_skill_gap and marks required skills covered by the user's skills.
+- Why: Name matching cannot see that SQL covers "use query languages"; compute_skill_gap stays plain Python.
+- Alternative: embedding similarity with a threshold (hard to tune), mention it only in the review.
+- Learned: Test the full chain end-to-end; each tool was correct alone, but the chain gave a wrong gap.
+

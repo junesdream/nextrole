@@ -156,3 +156,9 @@ All decisions made by me, 2026-10-20/21.
 - Why: Core requirement (security for the domain, input validation) and M3 (prompt injection); a CV contains personal data.
 - Alternative: rely on the system prompt only (one layer, no proof).
 - Learned: Defense in depth: a regex guard is cheap and blocks obvious attacks, the prompt handles the rest (7/7 passed).
+
+## Step 26: Unit tests
+- What: pytest for compute_skill_gap and guard (26 tests, no API calls).
+- Why: Edge cases are an evaluation criterion; tests run in seconds and cost nothing.
+- Alternative: only manual tests in the app.
+- Learned: Pure functions without API calls are the easiest to test.

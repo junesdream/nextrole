@@ -1,5 +1,6 @@
 """Career coach agent: wraps the NextRole tools for a LangChain v1 agent."""
 import json
+from collections.abc import Iterator
 
 import openai
 from langchain.agents import create_agent
@@ -179,6 +180,42 @@ def run_chat(messages: list[dict], language: str) -> dict:
                 })
 
     return {"answer": state["messages"][-1].text, "tool_calls": tool_calls}
+
+
+def run_chat_stream(messages: list[dict], language: str) -> Iterator[dict]:
+    """Run one agent turn and yield events while it runs (for the UI).
+
+    Events: {"type": "tool_start", "id", "name", "args"},
+            {"type": "tool_result", "id", "name", "result"},
+            {"type": "answer", "text"}.
+    """
+    agent = build_agent(language)
+    try:
+        # "updates" yields {node_name: state_update} after each step
+        for chunk in agent.stream({"messages": messages}, stream_mode="updates"):
+            for update in chunk.values():
+                if not isinstance(update, dict):
+                    continue
+                for m in update.get("messages", []):
+                    if isinstance(m, AIMessage) and m.tool_calls:
+                        for call in m.tool_calls:
+                            yield {
+                                "type": "tool_start",
+                                "id": call["id"],
+                                "name": call["name"],
+                                "args": call["args"],
+                            }
+                    elif isinstance(m, AIMessage):
+                        yield {"type": "answer", "text": m.text}
+                    elif isinstance(m, ToolMessage):
+                        yield {
+                            "type": "tool_result",
+                            "id": m.tool_call_id,
+                            "name": m.name,
+                            "result": _parse(m.content),
+                        }
+    except openai.APIError as e:
+        raise RuntimeError(f"LLM call for the career coach failed ({type(e).__name__}): {e}") from e
 
 
 if __name__ == "__main__":

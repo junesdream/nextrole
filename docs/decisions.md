@@ -129,3 +129,9 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: embedding similarity with a threshold (hard to tune), mention it only in the review.
 - Learned: Test the full chain end-to-end; each tool was correct alone, but the chain gave a wrong gap.
 
+## Step 22: Chat speed and progress
+- What: Stream agent steps live in st.status; reasoning effort "low" for gpt-5-mini; short chat answers (max ~250 words).
+- Why: One answer took 90 s without feedback and looked frozen; now 43 s with visible steps (core: progress indicators).
+- Alternative: faster model (less reliable tool calling), only a spinner (no insight into steps).
+- Learned: Measure with `time`; perceived speed depends on feedback, not only on real speed.
+

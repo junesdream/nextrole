@@ -20,6 +20,8 @@ def get_llm() -> ChatOpenAI:
         model=config.LLM_MODEL,
         base_url=config.OPENROUTER_BASE_URL,
         api_key=config.OPENROUTER_API_KEY,
+        # OpenRouter reasoning parameter: low effort for faster answers
+        extra_body={"reasoning": {"effort": "low"}},
     )
 
 

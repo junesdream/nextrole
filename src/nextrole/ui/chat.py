@@ -1,5 +1,118 @@
-"""Chat page (placeholder)."""
+"""Chat page: talk to the career coach agent about the saved profile."""
 import streamlit as st
 
+from nextrole.agent import run_chat_stream
+
+SNIPPET_CHARS = 300
+SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
+
+
+def build_agent_messages(history: list[dict]) -> list[dict]:
+    """History for the agent; the first user message gets the profile as prefix."""
+    messages = [{"role": m["role"], "content": m["content"]} for m in history]
+    prefix = (
+        f"Target role: {st.session_state['target_role']}\n\n"
+        f"My CV:\n{st.session_state['cv_text']}\n\n"
+        "Question: "
+    )
+    first_user = next(m for m in messages if m["role"] == "user")
+    first_user["content"] = prefix + first_user["content"]
+    return messages
+
+
+def collect_sources(tool_calls: list[dict]) -> list[dict]:
+    """Job ads from the search tools, one entry per ad_id."""
+    sources: dict[int, dict] = {}
+    for call in tool_calls:
+        result = call["result"]
+        if call["name"] not in SOURCE_TOOLS or not isinstance(result, dict):
+            continue
+        for hit in result.get("hits", []):
+            # search_job_postings has "snippet", search_knowledge has "content"
+            text = hit.get("snippet") or hit.get("content", "")
+            sources.setdefault(hit["ad_id"], {
+                "ad_id": hit["ad_id"],
+                "esco_label": hit["esco_label"],
+                "score": hit["score"],
+                "snippet": text[:SNIPPET_CHARS],
+            })
+    return list(sources.values())
+
+
+def show_details(tool_calls: list[dict]) -> None:
+    """Expanders below an answer: tool calls and sources."""
+    if not tool_calls:
+        return
+    with st.expander("Tool calls"):
+        for i, call in enumerate(tool_calls, 1):
+            st.markdown(f"**{i}. {call['name']}**")
+            st.caption("Args")
+            st.json(call["args"], expanded=False)
+            st.caption("Result")
+            st.json(call["result"], expanded=False)
+    sources = collect_sources(tool_calls)
+    if sources:
+        with st.expander("Sources"):
+            for s in sources:
+                st.markdown(f"**Ad {s['ad_id']}** · {s['esco_label']} · distance {s['score']:.3f}")
+                st.caption(s["snippet"])
+
+
 st.title("Chat")
-st.info("Coming soon")
+
+if not st.session_state.get("cv_text") or not st.session_state.get("target_role"):
+    st.info("Please save your profile first")
+    st.stop()
+
+if "messages" not in st.session_state:
+    st.session_state["messages"] = []
+
+with st.sidebar:
+    if st.button("Clear chat"):
+        st.session_state["messages"] = []
+
+st.caption(f"Target role: {st.session_state['target_role']}")
+
+# Show the history (without the CV prefix)
+for message in st.session_state["messages"]:
+    with st.chat_message(message["role"]):
+        st.markdown(message["content"])
+        show_details(message.get("tool_calls", []))
+
+question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'")
+if question:
+    history = st.session_state["messages"]
+    history.append({"role": "user", "content": question})
+    with st.chat_message("user"):
+        st.markdown(question)
+
+    with st.chat_message("assistant"):
+        answer = ""
+        tool_calls: list[dict] = []
+        try:
+            with st.status("Thinking...", expanded=True) as status:
+                events = run_chat_stream(build_agent_messages(history), st.session_state["language"])
+                for event in events:
+                    if event["type"] == "tool_start":
+                        # Show each step live while the agent works
+                        st.write(f"Running {event['name']}...")
+                        status.update(label=f"Running {event['name']}...")
+                        tool_calls.append(
+                            {"id": event["id"], "name": event["name"], "args": event["args"], "result": None}
+                        )
+                    elif event["type"] == "tool_result":
+                        for call in tool_calls:
+                            if call["id"] == event["id"]:
+                                call["result"] = event["result"]
+                        # Next "Running ..." replaces this if another tool starts
+                        status.update(label="Writing answer...")
+                    elif event["type"] == "answer":
+                        answer = event["text"]
+                status.update(label="Done", state="complete", expanded=False)
+        except (RuntimeError, ValueError) as e:
+            # Keep the history so the user can try again
+            st.error(f"Sorry, something went wrong: {e}")
+        else:
+            st.markdown(answer)
+            show_details(tool_calls)
+            history.append({"role": "assistant", "content": answer, "tool_calls": tool_calls})

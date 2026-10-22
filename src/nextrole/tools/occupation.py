@@ -26,8 +26,8 @@ def get_occupation_requirements(role: str) -> OccupationRequirements:
     if not role or not role.strip():
         raise ValueError("Role must not be empty.")
 
-    # a) majority vote over the closest job ad chunks
-    results = retriever.search(config.COLLECTION_JOBS, role.strip(), k=20)
+    # a) majority vote over the closest job ads (1 ad = 1 vote with full ads)
+    results = retriever.search(config.COLLECTION_JOBS_AGENT, role.strip(), k=20)
     if not results:
         raise ValueError(f"No occupation found for role {role!r}. Is the knowledge base built?")
     # Counter keeps hit order, so ties go to the label with the best-ranked hit

@@ -10,7 +10,15 @@ from nextrole.limits import check_request
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
 
-COLLECTIONS = [config.COLLECTION_JOBS, config.COLLECTION_SKILLS, config.COLLECTION_OCCUPATIONS]
+COLLECTIONS = [
+    config.COLLECTION_JOBS,
+    config.COLLECTION_JOBS_FULL,
+    config.COLLECTION_SKILLS,
+    config.COLLECTION_OCCUPATIONS,
+]
+JOB_COLLECTIONS = {config.COLLECTION_JOBS, config.COLLECTION_JOBS_FULL}
+# Chunking A/B: same question on full ads and on chunks
+AB_COLLECTIONS = {"A: full ads": config.COLLECTION_JOBS_FULL, "B: chunks 1000/200": config.COLLECTION_JOBS}
 SNIPPET_CHARS = 300
 ALL = "All"
 
@@ -29,6 +37,15 @@ def occupation_table() -> pd.DataFrame:
     if not rows:
         return pd.DataFrame(columns=["Occupation", "Ads"])
     return pd.DataFrame(rows).sort_values("Ads", ascending=False)
+
+
+def show_hits(hits: list) -> None:
+    if not hits:
+        st.info("No hits found.")
+    for doc, score in hits:
+        with st.container(border=True):
+            st.markdown(f"**{hit_label(doc.metadata)}** · score {score:.3f}")
+            st.caption(doc.page_content[:SNIPPET_CHARS])
 
 
 def hit_label(metadata: dict) -> str:
@@ -57,6 +74,11 @@ counts = collection_counts()
 cols = st.columns(len(COLLECTIONS))
 for col, name in zip(cols, COLLECTIONS):
     col.metric(name, f"{counts[name]:,}")
+if not counts[config.COLLECTION_JOBS_FULL]:
+    st.caption(
+        f"`{config.COLLECTION_JOBS_FULL}` is empty (needed for the A/B comparison). "
+        "Build it with `uv run python -m nextrole.pipeline.ingest --only-full`."
+    )
 if not any(counts.values()):
     st.warning("The knowledge base is empty. Build it with `uv run python -m nextrole.pipeline.ingest`.")
 
@@ -73,11 +95,12 @@ question = st.text_input(
     help=f"Any supported language: {languages}",
 )
 
+compare = st.checkbox("Compare chunking A/B", help="Search full ads (A) and chunks (B) side by side.")
 cols = st.columns(3)
-collection = cols[0].selectbox("Collection", COLLECTIONS)
+collection = cols[0].selectbox("Collection", COLLECTIONS, disabled=compare)
 label_filter = ALL
-if collection == config.COLLECTION_JOBS:
-    # Filter only makes sense for job ads (they have esco_label per chunk)
+if compare or collection in JOB_COLLECTIONS:
+    # Filter only makes sense for job ads (they have esco_label per document)
     label_filter = cols[1].selectbox("Occupation filter", [ALL, *occupations["Occupation"]])
 k = cols[2].slider("Results (k)", 3, 10, 4)
 
@@ -94,25 +117,37 @@ elif not limit_ok:
     st.warning(limit_reason)
 elif search:
     metadata_filter = None if label_filter == ALL else {"esco_label": label_filter}
-    try:
-        with st.spinner("Searching..."):
-            plan, hits = multi_query_search(
-                collection, question, k, metadata_filter,
-                run_config={"callbacks": [st.session_state["usage"]]},
-            )
-    except (RuntimeError, ValueError) as e:
-        st.error(f"Sorry, the search failed: {e}")
+    run_config = {"callbacks": [st.session_state["usage"]]}
+    if compare:
+        # Each side runs its own search (incl. query translation)
+        try:
+            with st.spinner("Searching full ads and chunks..."):
+                results = {
+                    name: multi_query_search(coll, question, k, metadata_filter, run_config=run_config)
+                    for name, coll in AB_COLLECTIONS.items()
+                }
+        except (RuntimeError, ValueError) as e:
+            st.error(f"Sorry, the search failed: {e}")
+        else:
+            st.caption("Score = distance, smaller = more similar. Full ads and chunks have different "
+                       "distance ranges, so compare the hits, not the scores across columns.")
+            for col, (name, (plan, hits)) in zip(st.columns(2), results.items()):
+                with col:
+                    st.subheader(name)
+                    st.caption(f"English query: {plan.english_query}")
+                    show_hits(hits)
     else:
-        # Show the RAG process step by step
-        st.markdown(f"**1. Question:** {question}")
-        st.markdown(f"**2. Detected language:** {config.SUPPORTED_LANGUAGES[plan.language]} (`{plan.language}`)")
-        st.markdown(f"**3. English query:** {plan.english_query}")
-        st.markdown("**4. Variants:**")
-        st.markdown("\n".join(f"- {v}" for v in plan.variants))
-        st.markdown(f"**5. Hits:** {len(hits)} (score = distance, smaller = more similar)")
-        if not hits:
-            st.info("No hits found.")
-        for doc, score in hits:
-            with st.container(border=True):
-                st.markdown(f"**{hit_label(doc.metadata)}** · score {score:.3f}")
-                st.caption(doc.page_content[:SNIPPET_CHARS])
+        try:
+            with st.spinner("Searching..."):
+                plan, hits = multi_query_search(collection, question, k, metadata_filter, run_config=run_config)
+        except (RuntimeError, ValueError) as e:
+            st.error(f"Sorry, the search failed: {e}")
+        else:
+            # Show the RAG process step by step
+            st.markdown(f"**1. Question:** {question}")
+            st.markdown(f"**2. Detected language:** {config.SUPPORTED_LANGUAGES[plan.language]} (`{plan.language}`)")
+            st.markdown(f"**3. English query:** {plan.english_query}")
+            st.markdown("**4. Variants:**")
+            st.markdown("\n".join(f"- {v}" for v in plan.variants))
+            st.markdown(f"**5. Hits:** {len(hits)} (score = distance, smaller = more similar)")
+            show_hits(hits)

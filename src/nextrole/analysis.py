@@ -3,8 +3,10 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from time import perf_counter
 
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
+from nextrole.monitoring import logger
 from nextrole.tools.cv_skills import ExtractedSkills, extract_skills
 from nextrole.tools.esco_mapping import EscoMapping, map_to_esco, normalized_skills
 from nextrole.tools.job_search import JobSearchResult, search_job_postings
@@ -49,6 +51,7 @@ class StepTimer:
         yield
         seconds = perf_counter() - start
         self.durations[name] = seconds
+        logger.info("done in %.1fs", seconds, extra={"step": name})
         if self.on_step_done:
             self.on_step_done(name, seconds)
 
@@ -58,6 +61,7 @@ def gap_with_coverage(
     required_skills: list[str],
     optional_skills: list[str] | None = None,
     timer: StepTimer | None = None,
+    run_config: RunnableConfig | None = None,
 ) -> tuple[SkillCoverage, SkillGap]:
     """Skill gap where required skills covered by the user's skills (e.g. SQL -> query languages) count as present."""
     def step(name: str):
@@ -65,7 +69,7 @@ def gap_with_coverage(
 
     with step("check_skill_coverage"):
         # Required skills only: the optional list can have hundreds of skills
-        coverage = check_skill_coverage(user_skills, required_skills)
+        coverage = check_skill_coverage(user_skills, required_skills, run_config)
 
     with step("compute_skill_gap"):
         extended = user_skills + [c.required_skill for c in coverage.covered]
@@ -78,11 +82,15 @@ def run_analysis(
     target_role: str,
     on_step: Callable[[str], None] | None = None,
     on_step_done: Callable[[str, float], None] | None = None,
+    run_config: RunnableConfig | None = None,
 ) -> AnalysisResult:
+    """run_config (e.g. {"callbacks": [tracker]}) is passed to every LLM call."""
     timer = StepTimer(on_step, on_step_done)
+    # Never log the CV itself (personal data), only its length
+    logger.info("start: cv_chars=%d role=%r", len(cv_text), target_role, extra={"step": "analysis"})
 
     with timer.step("extract_skills"):
-        extracted = extract_skills(cv_text)
+        extracted = extract_skills(cv_text, run_config)
 
     with timer.step("map_to_esco"):
         mapping = map_to_esco(extracted.skills)
@@ -91,7 +99,7 @@ def run_analysis(
         occupation = get_occupation_requirements(target_role)
 
     coverage, gap = gap_with_coverage(
-        normalized_skills(mapping), occupation.required, occupation.optional, timer
+        normalized_skills(mapping), occupation.required, occupation.optional, timer, run_config
     )
 
     with timer.step("search_job_postings"):

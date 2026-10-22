@@ -86,7 +86,10 @@ elif search:
     metadata_filter = None if label_filter == ALL else {"esco_label": label_filter}
     try:
         with st.spinner("Searching..."):
-            plan, hits = multi_query_search(collection, question, k, metadata_filter)
+            plan, hits = multi_query_search(
+                collection, question, k, metadata_filter,
+                run_config={"callbacks": [st.session_state["usage"]]},
+            )
     except (RuntimeError, ValueError) as e:
         st.error(f"Sorry, the search failed: {e}")
     else:

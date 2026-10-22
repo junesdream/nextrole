@@ -14,6 +14,9 @@ data/processed/
 *.db
 chroma_db/
 
+# Logs
+logs/
+
 # OS / editor
 .DS_Store
 .vscode/

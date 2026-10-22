@@ -2,9 +2,11 @@
 import openai
 from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.monitoring import with_step
 from nextrole.prompts import QUERY_TRANSLATION_SYSTEM
 from nextrole.rag import retriever
 from nextrole.tools.cv_skills import get_llm
@@ -18,14 +20,14 @@ class QueryPlan(BaseModel):
     variants: list[str]  # extra English search queries
 
 
-def plan_query(question: str) -> QueryPlan:
+def plan_query(question: str, run_config: RunnableConfig | None = None) -> QueryPlan:
     if not question or not question.strip():
         raise ValueError("Question must not be empty.")
 
     llm = get_llm().with_structured_output(QueryPlan)
     messages = [SystemMessage(QUERY_TRANSLATION_SYSTEM), HumanMessage(question)]
     try:
-        plan = llm.invoke(messages)
+        plan = llm.invoke(messages, config=with_step(run_config, "plan_query"))
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for query translation failed ({type(e).__name__}): {e}"
@@ -42,8 +44,9 @@ def multi_query_search(
     question: str,
     k: int = 4,
     metadata_filter: dict | None = None,
+    run_config: RunnableConfig | None = None,
 ) -> tuple[QueryPlan, list[tuple[Document, float]]]:
-    plan = plan_query(question)
+    plan = plan_query(question, run_config)
 
     # Search with every query; keep the best (lowest) distance per unique chunk,
     # for job_postings per ad_id (one ad can have several chunks)

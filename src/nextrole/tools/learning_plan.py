@@ -3,9 +3,11 @@ import json
 
 import openai
 from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
 from nextrole.analysis import AnalysisResult
+from nextrole.monitoring import with_step
 from nextrole.prompts import LEARNING_PLAN_SYSTEM
 from nextrole.tools.cv_skills import get_llm
 
@@ -27,7 +29,11 @@ class LearningPlan(BaseModel):
     steps: list[PlanStep]
 
 
-def create_learning_plan(analysis: AnalysisResult, language: str) -> LearningPlan:
+def create_learning_plan(
+    analysis: AnalysisResult,
+    language: str,
+    run_config: RunnableConfig | None = None,
+) -> LearningPlan:
     # Compact input: the full optional list can have hundreds of skills
     data = {
         "target_role": analysis.target_role,
@@ -47,7 +53,7 @@ def create_learning_plan(analysis: AnalysisResult, language: str) -> LearningPla
         HumanMessage(json.dumps(data, ensure_ascii=False)),
     ]
     try:
-        plan = llm.invoke(messages)
+        plan = llm.invoke(messages, config=with_step(run_config, "create_learning_plan"))
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for the learning plan failed ({type(e).__name__}): {e}"

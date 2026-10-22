@@ -45,11 +45,13 @@ def multi_query_search(
 ) -> tuple[QueryPlan, list[tuple[Document, float]]]:
     plan = plan_query(question)
 
-    # Search with every query; keep the best (lowest) distance per unique chunk
-    best: dict[str, tuple[Document, float]] = {}
+    # Search with every query; keep the best (lowest) distance per unique chunk,
+    # for job_postings per ad_id (one ad can have several chunks)
+    per_ad = collection_name == config.COLLECTION_JOBS
+    best: dict[str | int, tuple[Document, float]] = {}
     for query in [plan.english_query, *plan.variants]:
         for doc, score in retriever.search(collection_name, query, k, metadata_filter):
-            key = doc.page_content
+            key = int(doc.metadata["ad_id"]) if per_ad else doc.page_content
             if key not in best or score < best[key][1]:
                 best[key] = (doc, score)
 

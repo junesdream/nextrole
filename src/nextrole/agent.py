@@ -26,7 +26,7 @@ from nextrole.tools.occupation import (
 class KnowledgeHit(BaseModel):
     ad_id: int
     esco_label: str
-    score: float  # Chroma distance (lower = more similar)
+    score: float  # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)
     content: str  # matching chunk of the job ad
 
 
@@ -116,7 +116,9 @@ def search_knowledge(question: str) -> dict:
     Args:
         question: The user's question.
     """
-    plan, results = multi_query_search(config.COLLECTION_JOBS_AGENT, question)
+    plan, results = multi_query_search(
+        config.COLLECTION_JOBS_AGENT, question, hybrid=config.USE_HYBRID_FOR_KNOWLEDGE
+    )
     hits = [
         KnowledgeHit(
             ad_id=int(doc.metadata["ad_id"]),

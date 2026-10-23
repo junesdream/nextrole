@@ -9,6 +9,7 @@ from nextrole import config
 from nextrole.monitoring import with_step
 from nextrole.prompts import QUERY_TRANSLATION_SYSTEM
 from nextrole.rag import retriever
+from nextrole.rag.hybrid import hybrid_search
 from nextrole.tools.cv_skills import get_llm
 
 
@@ -45,20 +46,23 @@ def multi_query_search(
     k: int = 4,
     metadata_filter: dict | None = None,
     run_config: RunnableConfig | None = None,
+    hybrid: bool = False,
 ) -> tuple[QueryPlan, list[tuple[Document, float]]]:
+    """hybrid=False: score = distance (lower = better); hybrid=True: score = RRF (bigger = better)."""
     plan = plan_query(question, run_config)
+    search = hybrid_search if hybrid else retriever.search
 
-    # Search with every query; keep the best (lowest) distance per unique chunk,
+    # Search with every query; keep the best score per unique chunk,
     # for job_postings per ad_id (one ad can have several chunks)
     per_ad = collection_name == config.COLLECTION_JOBS
     best: dict[str | int, tuple[Document, float]] = {}
     for query in [plan.english_query, *plan.variants]:
-        for doc, score in retriever.search(collection_name, query, k, metadata_filter):
+        for doc, score in search(collection_name, query, k, metadata_filter):
             key = int(doc.metadata["ad_id"]) if per_ad else doc.page_content
-            if key not in best or score < best[key][1]:
+            if key not in best or (score > best[key][1] if hybrid else score < best[key][1]):
                 best[key] = (doc, score)
 
-    ranked = sorted(best.values(), key=lambda pair: pair[1])
+    ranked = sorted(best.values(), key=lambda pair: pair[1], reverse=hybrid)
     return plan, ranked[:k]
 
 

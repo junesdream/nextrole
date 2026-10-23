@@ -50,7 +50,7 @@ def plan_to_csv(plan: LearningPlan, target_role: str) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(
-        ["date", "target_role", "step", "skill", "why", "action", "duration_weeks", "evidence_ad_ids"]
+        ["date", "target_role", "step", "skill", "why", "action", "duration_weeks", "evidence_ad_ids", "resources"]
     )
     for i, step in enumerate(plan.steps, 1):
         writer.writerow([
@@ -62,6 +62,7 @@ def plan_to_csv(plan: LearningPlan, target_role: str) -> str:
             step.action,
             step.duration_weeks,
             ";".join(str(a) for a in step.evidence_ad_ids),
+            ";".join(f"{r['title']} <{r['url']}>" for r in step.resources),
         ])
     return buffer.getvalue()
 
@@ -106,6 +107,8 @@ def plan_to_pdf(plan: LearningPlan, analysis: AnalysisResult) -> bytes:
         paragraph(f"Action: {step.action}")
         if step.evidence_ad_ids:
             paragraph("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids), "I")
+        for r in step.resources:
+            paragraph(f"Resource: {r['title']} ({r['url']})")
         pdf.ln(3)
 
     heading("Sources", 14)

@@ -40,7 +40,8 @@ def plan() -> LearningPlan:
         summary="Learn JavaScript first – then HTML “and” CSS → web basics.",
         steps=[
             PlanStep(skill="JavaScript", why="In ad 883", action="Build a to-do app", duration_weeks=4,
-                     evidence_ad_ids=[883]),
+                     evidence_ad_ids=[883],
+                     resources=[{"title": "MDN → JS", "url": "https://context7.com/mdn/content", "library": "MDN"}]),
             PlanStep(skill="HTML, CSS", why='Uses "quotes", commas', action="Style a page", duration_weeks=2,
                      evidence_ad_ids=[]),
         ],
@@ -93,6 +94,7 @@ def test_plan_json_is_valid(plan, analysis):
     data = json.loads(plan_to_json(plan, analysis))
     assert data["target_role"] == ROLE
     assert len(data["steps"]) == len(plan.steps)
+    assert data["steps"][0]["resources"][0]["url"] == "https://context7.com/mdn/content"
 
 
 def test_plan_pdf_starts_with_pdf_header(plan, analysis):

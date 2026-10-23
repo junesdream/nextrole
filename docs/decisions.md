@@ -210,3 +210,14 @@ All decisions made by me, 2026-10-20/21.
 - Why: Covers Hard 6 and Oleg challenge 4; the testing client found two real issues (no coverage check, misleading field name).
 - Alternative: expose tools via a REST API (FastAPI) instead of MCP.
 - Learned: stdout is the MCP channel -> logging must go to file/stderr; an external client is a good reviewer.
+
+## Step 33: Remote MCP workflow (M8, Oleg challenge 3)
+- What: integrations/context7.py with the official MCP client (streamable HTTP) to https://mcp.context7.com/mcp.
+  Workflow on the plan page: skill -> LLM maps it to a library or "none" -> up to 3 Context7 candidates ->
+  user picks one and edits the link text -> "Add to plan" (idempotent) -> resource in plan and PDF/CSV/JSON export.
+  Timeouts and errors are shown; the plan stays unchanged.
+- Why: Covers Medium 8 and Oleg challenge 3 (a complete task, not only listing tools); learning plans get real documentation links.
+- Alternative: let the LLM suggest links (risk of invented URLs).
+- Learned: The first version returned "C2PA Specifications" for "analyse software specifications" ->
+  Context7 only fits library/framework skills, so a relevance check is needed before the call.
+

@@ -4,12 +4,13 @@ from datetime import date
 
 import streamlit as st
 
-from nextrole import config
+from nextrole import config, users
 from nextrole.agent import run_chat_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
 from nextrole.limits import check_request
-from nextrole.ui import EXAMPLE_QUESTIONS
+from nextrole.prompts import applied_preferences
+from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
@@ -57,6 +58,13 @@ def usage_caption(usage: dict | None) -> None:
         st.caption(f"{tokens:,} tokens · ${usage['cost']:.4f}")
 
 
+def preferences_caption(applied: dict[str, str] | None) -> None:
+    if applied:
+        st.caption("Applied preferences: " + ", ".join(f"{k} = {v}" for k, v in applied.items()))
+    else:
+        st.caption("No saved preferences")
+
+
 def usage_diff(before: dict, after: dict) -> dict:
     """Tokens and cost of one answer = tracker totals after minus before."""
     return {key: after[key] - before[key] for key in ("input_tokens", "output_tokens", "cost")}
@@ -86,9 +94,7 @@ def show_details(tool_calls: list[dict]) -> None:
 
 st.title("Chat")
 
-if not st.session_state.get("cv_text") or not st.session_state.get("target_role"):
-    st.info("Please save your profile first")
-    st.stop()
+require_profile()
 
 if "messages" not in st.session_state:
     st.session_state["messages"] = []
@@ -104,6 +110,8 @@ for message in st.session_state["messages"]:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         usage_caption(message.get("usage"))
+        if message["role"] == "assistant":
+            preferences_caption(message.get("preferences"))
         show_details(message.get("tool_calls", []))
 
 # Example questions while the chat is empty; a click sends the question
@@ -142,10 +150,14 @@ elif question:
         before = tracker.totals()
         try:
             with st.status("Thinking...", expanded=True) as status:
+                user_id = st.session_state.get("user_id")
+                # Read every turn, so a preference saved in the last answer applies now
+                preferences = users.get_memories(user_id) if user_id else None
                 events = run_chat_stream(
                     build_agent_messages(history),
                     st.session_state["language"],
                     run_config={"callbacks": [tracker]},
+                    preferences=preferences,
                 )
                 for event in events:
                     if event["type"] == "tool_start":
@@ -169,10 +181,23 @@ elif question:
             st.error(f"Sorry, something went wrong: {e}")
         else:
             usage = usage_diff(before, tracker.totals())
+            applied = applied_preferences(preferences)
             st.markdown(answer)
             usage_caption(usage)
+            preferences_caption(applied)
             show_details(tool_calls)
-            history.append({"role": "assistant", "content": answer, "tool_calls": tool_calls, "usage": usage})
+            history.append({
+                "role": "assistant", "content": answer, "tool_calls": tool_calls, "usage": usage, "preferences": applied,
+            })
+            saved = [c for c in tool_calls if c["name"] == "remember_preference"
+                     and isinstance(c["result"], dict) and c["result"].get("saved")]
+            if saved:
+                st.caption("Saved to your memory: " + ", ".join(c["result"]["key"] for c in saved)
+                           + " (see 'My memory').")
+            if any(c["result"]["key"] == "language" for c in saved):
+                # The language selectbox can only change before it is drawn -> next run
+                st.session_state["apply_language"] = True
+                st.caption("The new language applies from your next message.")
 
 # Export at the end, so the newest answer is included
 messages = st.session_state["messages"]

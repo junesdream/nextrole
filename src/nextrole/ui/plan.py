@@ -18,6 +18,7 @@ from nextrole.tools.learning_plan import (
     add_resource,
     create_learning_plan,
 )
+from nextrole.ui import require_profile
 
 NICE_TO_HAVE_TOP = 15
 
@@ -225,9 +226,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
 
 st.title("Skill gap & plan")
 
-if not st.session_state.get("cv_text") or not st.session_state.get("target_role"):
-    st.info("Please save your profile first")
-    st.stop()
+require_profile()
 
 st.caption(f"Target role: {st.session_state['target_role']}")
 profile_key = (

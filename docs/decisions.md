@@ -230,3 +230,13 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: simulated updates from a held-back part of JobSet (not real-time).
 - Learned: Arbeitnow appends a rotating promo line, so every ad looked "updated" (43, then 63) -> hash over normalized
   title, company, location and description without the promo line; second run: updated = 0.
+
+## Step 35: Accounts and memory (M4, Oleg challenge 8)
+- What: users.py with SQLite (data/users.db): register/login with bcrypt hashes, per-user memories (language, answer_length,
+  target_role, note); agent tool remember_preference (only on explicit request); page "My memory" to view, edit, delete, delete all;
+  CV stored only with opt-in; profile loaded after login; logout clears the whole session; "Signed in as" on every page;
+  "Applied preferences" under each answer. Guest mode without memory.
+- Why: Covers Medium 4 and Oleg challenge 8; personal data stays under the user's control.
+- Alternative: Google login via OIDC (external setup), PostgreSQL (needs a server).
+- Learned: "short" was ignored because the base prompt also had a fixed length -> one rule only, preferences at the end of the prompt;
+  showing the applied preferences made the problem visible.

@@ -59,6 +59,7 @@ USE_HYBRID_FOR_KNOWLEDGE = True   # chat tool search_knowledge + knowledge base 
 USE_HYBRID_FOR_ANALYSIS = False   # analysis, plan, occupation vote; see docs/rag-evaluation.md (lower recall)
 # Label for job ad scores in plan page and PDF export (analysis results)
 SCORE_LABEL = "RRF score" if USE_HYBRID_FOR_ANALYSIS else "distance"
+COLLECTION_LIVE = "live_postings"  # live ads from Arbeitnow (pipeline/live_update.py), separate from JobSet
 COLLECTION_SKILLS = "skills"
 COLLECTION_OCCUPATIONS = "occupations"
 
@@ -71,6 +72,30 @@ REQUIRED_SKILL_SHARE = 0.3  # skill in >= 30% of an occupation's ads -> required
 MAX_CV_CHARS = 20000  # longer CVs are rejected (cost + prompt size)
 MAX_MESSAGE_CHARS = 2000  # longer chat messages / search questions are rejected
 ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance <= this
+
+# --- Live job ads (Arbeitnow, free public API, no key) ---
+ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"  # 300 ads per page, newest first
+LIVE_MAX_PAGES = 2
+LIVE_TIMEOUT_S = 20  # per HTTP request; failed requests are retried once
+# A job is IT if its title or a tag contains one of these (case-insensitive substring,
+# so "Softwareentwickler" matches "software"); all-caps keywords like "IT" match as a whole word only
+LIVE_IT_KEYWORDS = [
+    "developer", "engineer", "software", "data", "devops", "frontend", "backend",
+    "fullstack", "IT", "cloud", "security", "admin",
+]
+LIVE_VOTE_K = 20  # closest JobSet ads (job_postings_full) for the esco_label majority vote
+LIVE_EMBED_CHARS = 8000  # ad text cut before embedding (stays below the embedding token limit)
+
+# --- Scheduler (pipeline/scheduler.py) ---
+SCHEDULE_FILE = PROJECT_ROOT / "data" / "schedule.json"  # written by the UI
+SCHEDULE_HISTORY_FILE = PROJECT_ROOT / "data" / "schedule_history.json"  # written by runs + worker heartbeat
+SCHEDULE_INTERVALS = {15: "15 min", 60: "1 h", 1440: "1 day"}  # minutes -> label
+SCHEDULER_TICK_S = 30  # how often the worker checks if a run is due
+WORKER_ALIVE_S = 120  # heartbeat younger than this -> worker counts as running
+SCHEDULE_HISTORY_MAX = 200  # runs kept in the history file
+DIGEST_K = 10  # max live ads per digest
+DIGEST_MAX_DISTANCE = 1.25  # vector distance (L2) cut-off for "matches the target role";
+# measured 2026-10-23: role matches <= 1.25, unrelated roles ("Nurse", "Pastry chef") >= 1.33
 
 # --- Context7 (public remote MCP server, learning resources per plan step) ---
 CONTEXT7_MCP_URL = "https://mcp.context7.com/mcp"

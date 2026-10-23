@@ -23,6 +23,10 @@ steps = [
     ),
     ("3. Chat", "Ask the career coach follow-up questions. It uses tools and cites job ads by ad_id."),
     ("4. Knowledge base", "Search the job ads yourself and see each step of the RAG search."),
+    (
+        "5. Live updates",
+        "Load current IT job ads from Arbeitnow, schedule updates and get a digest of new ads for your role.",
+    ),
 ]
 for title, text in steps:
     with st.container(border=True):

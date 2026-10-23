@@ -41,29 +41,39 @@ def plan_query(question: str, run_config: RunnableConfig | None = None) -> Query
 
 
 def multi_query_search(
-    collection_name: str,
+    collection_name: str | list[str],
     question: str,
     k: int = 4,
     metadata_filter: dict | None = None,
     run_config: RunnableConfig | None = None,
     hybrid: bool = False,
 ) -> tuple[QueryPlan, list[tuple[Document, float]]]:
-    """hybrid=False: score = distance (lower = better); hybrid=True: score = RRF (bigger = better)."""
+    """hybrid=False: score = distance (lower = better); hybrid=True: score = RRF (bigger = better).
+
+    Several collections (e.g. JobSet + live ads): the top k of each, in the given order. Scores are not
+    comparable across collections (different ad length and language), so they are not merged.
+    """
     plan = plan_query(question, run_config)
     search = hybrid_search if hybrid else retriever.search
+    names = [collection_name] if isinstance(collection_name, str) else collection_name
 
-    # Search with every query; keep the best score per unique chunk,
-    # for job_postings per ad_id (one ad can have several chunks)
-    per_ad = collection_name == config.COLLECTION_JOBS
-    best: dict[str | int, tuple[Document, float]] = {}
-    for query in [plan.english_query, *plan.variants]:
-        for doc, score in search(collection_name, query, k, metadata_filter):
-            key = int(doc.metadata["ad_id"]) if per_ad else doc.page_content
-            if key not in best or (score > best[key][1] if hybrid else score < best[key][1]):
-                best[key] = (doc, score)
-
-    ranked = sorted(best.values(), key=lambda pair: pair[1], reverse=hybrid)
-    return plan, ranked[:k]
+    results: list[tuple[Document, float]] = []
+    for name in names:
+        # Search with every query; keep the best score per unique chunk,
+        # for job_postings per ad_id (one ad can have several chunks), for live ads per slug
+        per_ad = name == config.COLLECTION_JOBS
+        best: dict[str | int, tuple[Document, float]] = {}
+        for query in [plan.english_query, *plan.variants]:
+            for doc, score in search(name, query, k, metadata_filter):
+                if doc.metadata.get("slug"):
+                    key = doc.metadata["slug"]
+                else:
+                    key = int(doc.metadata["ad_id"]) if per_ad else doc.page_content
+                if key not in best or (score > best[key][1] if hybrid else score < best[key][1]):
+                    best[key] = (doc, score)
+        ranked = sorted(best.values(), key=lambda pair: pair[1], reverse=hybrid)
+        results.extend(ranked[:k])
+    return plan, results
 
 
 if __name__ == "__main__":

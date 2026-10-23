@@ -171,11 +171,23 @@ uv run python -m nextrole.evaluation.security_check    # writes docs/security-te
 | `job_postings` | 3,042 chunks | Job ad text, chunked; metadata `ad_id`, `esco_id`, `esco_label`, `chunk_index` |
 | `skills` | 690 | One ESCO skill per document; metadata `skill`, `ad_count` |
 | `occupations` | 17 | One document per occupation with its skills by frequency; metadata `esco_id`, `esco_label`, `ad_count` |
+| `live_postings` | ~200 (grows) | Live IT job ads from [Arbeitnow](https://www.arbeitnow.com), 1 ad = 1 document, id = Arbeitnow `slug`; metadata `source="arbeitnow"`, `url`, `title`, `company`, `location`, `created_at`, `remote`, `esco_label` / `esco_id` (majority vote over the 20 closest JobSet ads, no LLM), `first_seen` |
 
 - **Dataset:** [Crisp-Unimib/JobSet](https://huggingface.co/datasets/Crisp-Unimib/JobSet), synthetic English job ads with ESCO skills, CC BY 4.0
 - **IT subset:** 17 ISCO-08 codes, ads shorter than 200 chars removed → **1,248 ads**
 - **Chunking:** `RecursiveCharacterTextSplitter`, chunk size 1000, overlap 200 (job ads only)
 - ⚠️ The data is synthetic: for learning and career orientation only, not for automated hiring decisions.
+- **Live jobs from [Arbeitnow](https://www.arbeitnow.com)** (free public job board API, no key): JobSet stays the main
+  knowledge base; live ads are stored separately in `live_postings` and searched only on request
+  (`include_live=True` in `search_job_postings` / the chat tool `search_knowledge`; their own top k, listed after the
+  JobSet hits, with source and URL).
+  - **Update:** `uv run python -m nextrole.pipeline.live_update` or **Update now** on the *Live updates* page: up to 2 pages
+    (600 ads), IT filter on title/tags, HTML stripped, upsert by slug (unchanged ads are not re-embedded).
+  - **Schedule:** set interval (15 min / 1 h / 1 day) and target role on the *Live updates* page, then start the worker
+    `uv run python -m nextrole.pipeline.scheduler`. Each run (and its digest of new ads matching the target role)
+    is logged in `data/schedule_history.json`.
+  - Real ads are mostly from Germany/EU and often in German or French; the occupation is a vote over the 17 IT
+    occupations of JobSet, so non-IT ads that pass the keyword filter (e.g. tag "Engineering") still get an IT label.
 
 ---
 

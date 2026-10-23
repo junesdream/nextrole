@@ -63,6 +63,7 @@ pages = [
     st.Page("ui/chat.py", title="Chat"),
     st.Page("ui/plan.py", title="Skill gap & plan"),
     st.Page("ui/knowledge.py", title="Knowledge base"),
+    st.Page("ui/updates.py", title="Live updates"),
 ]
 page = st.navigation(pages)
 if not has_api_key() and page.title != "Help":

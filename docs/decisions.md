@@ -221,3 +221,12 @@ All decisions made by me, 2026-10-20/21.
 - Learned: The first version returned "C2PA Specifications" for "analyse software specifications" ->
   Context7 only fits library/framework skills, so a relevance check is needed before the call.
 
+## Step 34: Live job updates and schedule (M2, H3, Oleg challenge 7)
+- What: pipeline/live_update.py fetches IT ads from the free Arbeitnow API into live_postings (upsert by slug,
+  occupation by majority vote, content hash); pipeline/scheduler.py worker with data/schedule.json + run history and digest;
+  page "Live updates": update now, schedule on/pause/cancel, history, digest, attribution; live ads with links in chat sources.
+  JobSet stays the main knowledge base.
+- Why: Covers Medium 2, Hard 3 and Oleg challenge 7 with real data; evaluations stay reproducible.
+- Alternative: simulated updates from a held-back part of JobSet (not real-time).
+- Learned: Arbeitnow appends a rotating promo line, so every ad looked "updated" (43, then 63) -> hash over normalized
+  title, company, location and description without the promo line; second run: updated = 0.

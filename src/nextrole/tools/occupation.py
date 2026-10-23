@@ -23,6 +23,16 @@ class OccupationRequirements(BaseModel):
     votes: dict[str, int]  # esco_label -> number of search hits (for the UI)
 
 
+def majority_vote(labels: list[str]) -> tuple[str, float, Counter]:
+    """Most common esco_label of ranked search hits, its share (0-1) and all votes.
+
+    Counter keeps hit order, so ties go to the label with the best-ranked hit.
+    """
+    votes = Counter(labels)
+    label, label_votes = votes.most_common(1)[0]
+    return label, label_votes / len(labels), votes
+
+
 def get_occupation_requirements(role: str) -> OccupationRequirements:
     if not role or not role.strip():
         raise ValueError("Role must not be empty.")
@@ -32,10 +42,7 @@ def get_occupation_requirements(role: str) -> OccupationRequirements:
     results = search(config.COLLECTION_JOBS_AGENT, role.strip(), k=20)
     if not results:
         raise ValueError(f"No occupation found for role {role!r}. Is the knowledge base built?")
-    # Counter keeps hit order, so ties go to the label with the best-ranked hit
-    votes = Counter(doc.metadata["esco_label"] for doc, _ in results)
-    label, label_votes = votes.most_common(1)[0]
-    score = label_votes / len(results)
+    label, score, votes = majority_vote([doc.metadata["esco_label"] for doc, _ in results])
     doc = next(doc for doc, _ in results if doc.metadata["esco_label"] == label)
 
     # b) all ads of that occupation

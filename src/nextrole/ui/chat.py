@@ -29,8 +29,8 @@ def build_agent_messages(history: list[dict]) -> list[dict]:
 
 
 def collect_sources(tool_calls: list[dict]) -> list[dict]:
-    """Job ads from the search tools, one entry per ad_id."""
-    sources: dict[int, dict] = {}
+    """Job ads from the search tools, one entry per ad (ad_id for JobSet, url for live ads)."""
+    sources: dict[int | str, dict] = {}
     for call in tool_calls:
         result = call["result"]
         if call["name"] not in SOURCE_TOOLS or not isinstance(result, dict):
@@ -38,8 +38,12 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
         for hit in result.get("hits", []):
             # search_job_postings has "snippet", search_knowledge has "content"
             text = hit.get("snippet") or hit.get("content", "")
-            sources.setdefault(hit["ad_id"], {
-                "ad_id": hit["ad_id"],
+            key = hit.get("url") if hit.get("source") == "Arbeitnow" else hit["ad_id"]
+            sources.setdefault(key, {
+                "ad_id": hit.get("ad_id"),
+                "source": hit.get("source", "JobSet"),
+                "url": hit.get("url"),
+                "title": hit.get("title"),
                 "esco_label": hit["esco_label"],
                 "score": hit["score"],
                 "snippet": text[:SNIPPET_CHARS],
@@ -73,7 +77,10 @@ def show_details(tool_calls: list[dict]) -> None:
     if sources:
         with st.expander("Sources"):
             for s in sources:
-                st.markdown(f"**Ad {s['ad_id']}** · {s['esco_label']} · {config.SCORE_LABEL} {s['score']:.3f}")
+                name = f"[{s['title']}]({s['url']})" if s["source"] == "Arbeitnow" else f"Ad {s['ad_id']}"
+                st.markdown(
+                    f"**{s['source']}** · {name} · {s['esco_label']} · {config.SCORE_LABEL} {s['score']:.3f}"
+                )
                 st.caption(s["snippet"])
 
 

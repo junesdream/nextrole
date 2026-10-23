@@ -40,6 +40,7 @@ def rrf_merge(rankings: list[list[str]], k: int = RRF_K) -> list[str]:
 class _BM25Index:
     bm25: BM25Okapi | None  # None if the collection is empty
     docs: list[Document]
+    count: int  # collection size when built
 
 
 # collection name -> index; built lazily on first use, kept in memory
@@ -47,16 +48,19 @@ _indexes: dict[str, _BM25Index] = {}
 
 
 def get_bm25_index(collection_name: str) -> _BM25Index:
-    if collection_name not in _indexes:
+    store = retriever.get_store(collection_name)
+    count = store._collection.count()
+    # Rebuild when the size changed (live_postings grows with every live update)
+    if collection_name not in _indexes or _indexes[collection_name].count != count:
         # Local Chroma read, no API call
-        data = retriever.get_store(collection_name).get(include=["documents", "metadatas"])
+        data = store.get(include=["documents", "metadatas"])
         docs = [
             Document(id=doc_id, page_content=text or "", metadata=metadata or {})
             for doc_id, text, metadata in zip(data["ids"], data["documents"], data["metadatas"])
         ]
         # BM25Okapi fails on an empty corpus
         bm25 = BM25Okapi([tokenize(d.page_content) for d in docs]) if docs else None
-        _indexes[collection_name] = _BM25Index(bm25, docs)
+        _indexes[collection_name] = _BM25Index(bm25, docs, count)
     return _indexes[collection_name]
 
 

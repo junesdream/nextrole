@@ -15,8 +15,9 @@ COLLECTIONS = [
     config.COLLECTION_JOBS_FULL,
     config.COLLECTION_SKILLS,
     config.COLLECTION_OCCUPATIONS,
+    config.COLLECTION_LIVE,
 ]
-JOB_COLLECTIONS = {config.COLLECTION_JOBS, config.COLLECTION_JOBS_FULL}
+JOB_COLLECTIONS = {config.COLLECTION_JOBS, config.COLLECTION_JOBS_FULL, config.COLLECTION_LIVE}
 # Chunking A/B: same question on full ads and on chunks
 AB_COLLECTIONS = {"A: full ads": config.COLLECTION_JOBS_FULL, "B: chunks 1000/200": config.COLLECTION_JOBS}
 SNIPPET_CHARS = 300
@@ -25,7 +26,7 @@ METHOD_HYBRID = "Hybrid (BM25 + vector, RRF) · score = RRF, bigger = better"
 METHOD_VECTOR = "Vector · score = distance, smaller = more similar"
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, ttl=60)  # live_postings grows with live updates
 def collection_counts() -> dict[str, int]:
     """Document count per Chroma collection (local, no API call)."""
     return {name: retriever.get_store(name)._collection.count() for name in COLLECTIONS}
@@ -52,10 +53,13 @@ def show_hits(hits: list, hybrid: bool) -> None:
 
 
 def hit_label(metadata: dict) -> str:
+    # Live ads (Arbeitnow): source, linked title and the voted esco_label
+    if metadata.get("source") == "arbeitnow":
+        return f"Arbeitnow · [{metadata['title']}]({metadata['url']}) · {metadata['esco_label']}"
     # job_postings/occupations have esco_label, skills have skill
     label = metadata.get("esco_label") or metadata.get("skill", "-")
     if "ad_id" in metadata:
-        label = f"Ad {metadata['ad_id']} · {label}"
+        label = f"JobSet · Ad {metadata['ad_id']} · {label}"
     return label
 
 

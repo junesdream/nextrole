@@ -18,16 +18,20 @@ from nextrole.tools.cv_skills import extract_skills as _extract_skills
 from nextrole.tools.cv_skills import get_llm
 from nextrole.tools.esco_mapping import map_to_esco as _map_to_esco
 from nextrole.tools.job_search import search_job_postings as _search_job_postings
+from nextrole.tools.job_search import source_fields
 from nextrole.tools.occupation import (
     get_occupation_requirements as _get_occupation_requirements,
 )
 
 
 class KnowledgeHit(BaseModel):
-    ad_id: int
+    ad_id: int | None = None  # None for live ads
     esco_label: str
     score: float  # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)
     content: str  # matching chunk of the job ad
+    source: str = "JobSet"    # "JobSet" or "Arbeitnow"
+    url: str | None = None    # live ads only
+    title: str | None = None  # live ads only
 
 
 class KnowledgeResult(BaseModel):
@@ -96,35 +100,42 @@ def compute_skill_gap(
 
 
 @tool
-def search_job_postings(role: str, esco_label: str | None = None, k: int = 5) -> dict:
-    """Search job ads for a role, as evidence for the answer. Cite hits by ad_id.
+def search_job_postings(role: str, esco_label: str | None = None, k: int = 5, include_live: bool = False) -> dict:
+    """Search job ads for a role, as evidence for the answer. Cite JobSet hits by ad_id.
 
     Args:
         role: Role or skills to search for, in English.
         esco_label: Optional occupation filter (the "occupation" from get_occupation_requirements).
         k: Number of results.
+        include_live: Also search current real job ads from Arbeitnow (source "Arbeitnow", mostly
+            Germany/EU, often in German). Use it when the user asks for current or real job openings.
+            The top k live hits come after the JobSet hits (own ranking: scores are not comparable).
+            Live hits have no ad_id; cite them with a link to their url.
     """
-    return _search_job_postings(role, esco_label, k).model_dump()
+    return _search_job_postings(role, esco_label, k, include_live).model_dump()
 
 
 @tool
-def search_knowledge(question: str) -> dict:
+def search_knowledge(question: str, include_live: bool = False) -> dict:
     """Search the job ad knowledge base for a general question in any language.
 
     Use this for questions about IT jobs and skills that need no CV.
 
     Args:
         question: The user's question.
+        include_live: Also search current real job ads from Arbeitnow (source "Arbeitnow").
+            Use it when the user asks about current or real job openings.
+            The top live hits come after the JobSet hits (own ranking: scores are not comparable).
+            Live hits have no ad_id; cite them with a link to their url.
     """
-    plan, results = multi_query_search(
-        config.COLLECTION_JOBS_AGENT, question, hybrid=config.USE_HYBRID_FOR_KNOWLEDGE
-    )
+    collections = [config.COLLECTION_JOBS_AGENT] + ([config.COLLECTION_LIVE] if include_live else [])
+    plan, results = multi_query_search(collections, question, hybrid=config.USE_HYBRID_FOR_KNOWLEDGE)
     hits = [
         KnowledgeHit(
-            ad_id=int(doc.metadata["ad_id"]),
             esco_label=doc.metadata["esco_label"],
             score=float(score),
             content=doc.page_content,
+            **source_fields(doc.metadata),
         )
         for doc, score in results
     ]

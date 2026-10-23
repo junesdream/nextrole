@@ -2184,6 +2184,7 @@ source = { editable = "." }
 dependencies = [
     { name = "datasets" },
     { name = "fpdf2" },
+    { name = "httpx" },
     { name = "langchain" },
     { name = "langchain-chroma" },
     { name = "langchain-community" },
@@ -2208,6 +2209,7 @@ dev = [
 requires-dist = [
     { name = "datasets", specifier = ">=5.1.0" },
     { name = "fpdf2", specifier = ">=2.8.9" },
+    { name = "httpx", specifier = ">=0.28.1" },
     { name = "langchain", specifier = ">=1.4.7" },
     { name = "langchain-chroma", specifier = ">=1.1.0" },
     { name = "langchain-community", specifier = ">=0.4.1,<0.4.2" },

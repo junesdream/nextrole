@@ -9,6 +9,9 @@ SNIPPET_CHARS = 300
 
 
 class JobHit(BaseModel):
+    """One job ad hit. score is the Chroma cosine distance (smaller = better) with vector search,
+    or the RRF score (bigger = better) with hybrid search (config.USE_HYBRID_FOR_ANALYSIS)."""
+
     ad_id: int        # row index in the JobSet CSV
     esco_label: str
     score: float      # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)

@@ -7,10 +7,12 @@ from nextrole.rag import retriever
 
 
 class SkillMatch(BaseModel):
+    """One CV skill mapped to ESCO; distance is the cosine distance, smaller = more similar."""
+
     cv_skill: str    # skill as extracted from the CV
     esco_skill: str  # closest ESCO skill, or cv_skill if no close match
-    score: float     # Chroma distance (lower = more similar)
-    matched: bool    # True if score <= ESCO_MATCH_MAX_DISTANCE
+    distance: float  # cosine distance, smaller = more similar
+    matched: bool    # True if distance <= ESCO_MATCH_MAX_DISTANCE
 
 
 class EscoMapping(BaseModel):
@@ -34,17 +36,17 @@ def map_to_esco(skills: list[str]) -> EscoMapping:
 
     matches = []
     for skill, vector in zip(skills, vectors):
-        # Local Chroma query, no API call; score is the distance (lower = more similar)
+        # Local Chroma query, no API call; returns the cosine distance (smaller = more similar)
         results = store.similarity_search_by_vector_with_relevance_scores(vector, k=1)
         if not results:
             raise ValueError(f"No ESCO skill found for {skill!r}. Is the knowledge base built?")
-        doc, score = results[0]
+        doc, distance = results[0]
         # Too far away: keep the original CV skill instead of a wrong ESCO skill
-        matched = score <= config.ESCO_MATCH_MAX_DISTANCE
+        matched = distance <= config.ESCO_MATCH_MAX_DISTANCE
         matches.append(SkillMatch(
             cv_skill=skill,
             esco_skill=doc.metadata["skill"] if matched else skill,
-            score=float(score),
+            distance=float(distance),
             matched=matched,
         ))
     return EscoMapping(matches=matches)
@@ -58,4 +60,4 @@ def normalized_skills(mapping: EscoMapping) -> list[str]:
 if __name__ == "__main__":
     cv_skills = ["REST APIs", "Python", "FastAPI", "SQL", "PostgreSQL", "Docker", "React"]
     for m in map_to_esco(cv_skills).matches:
-        print(f"{m.cv_skill} -> {m.esco_skill} ({m.score:.3f}, matched={m.matched})")
+        print(f"{m.cv_skill} -> {m.esco_skill} (distance {m.distance:.3f}, matched={m.matched})")

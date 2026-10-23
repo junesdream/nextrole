@@ -202,3 +202,11 @@ All decisions made by me, 2026-10-20/21.
   chat tool search_knowledge and the knowledge base page use hybrid (keyword queries like "SAP R3").
 - Alternative: LangChain EnsembleRetriever (moved packages in v1, version risk).
 - Learned: Hybrid helps keyword queries, not natural-language questions; the test set decides, not the trend.
+
+## Step 32: Own MCP server (H6, Oleg challenge 4)
+- What: mcp_server.py (official MCP SDK, FastMCP, stdio) exposes search_job_postings, get_occupation_requirements,
+  map_to_esco, compute_skill_gap (with coverage check). Demo: Claude Code as a second MCP client (docs/mcp.md).
+  Renamed SkillMatch.score -> distance.
+- Why: Covers Hard 6 and Oleg challenge 4; the testing client found two real issues (no coverage check, misleading field name).
+- Alternative: expose tools via a REST API (FastAPI) instead of MCP.
+- Learned: stdout is the MCP channel -> logging must go to file/stderr; an external client is a good reviewer.

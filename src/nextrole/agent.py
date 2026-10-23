@@ -53,8 +53,8 @@ def extract_skills(cv_text: str) -> dict:
 def map_to_esco(skills: list[str]) -> dict:
     """Map free-text skills (e.g. from extract_skills) to ESCO skill names.
 
-    Each match has esco_skill (use this name for compute_skill_gap), a distance
-    score and matched=false if no close ESCO skill was found.
+    Each match has esco_skill (use this name for compute_skill_gap), distance
+    (cosine distance, smaller = more similar) and matched=false if no close ESCO skill was found.
 
     Args:
         skills: Skill names, e.g. ["Python", "SQL"].

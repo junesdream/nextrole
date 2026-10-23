@@ -113,6 +113,14 @@ PRICES_PER_1M = {
 }
 LOG_DIR = PROJECT_ROOT / "logs"
 
+# --- Accounts & memory (users.py) ---
+USERS_DB = PROJECT_ROOT / "data" / "users.db"  # SQLite, created on first use (*.db is in .gitignore)
+USERNAME_MIN, USERNAME_MAX = 3, 30
+PASSWORD_MIN = 8  # bcrypt uses at most 72 bytes; longer passwords are rejected
+ANSWER_LENGTHS = ("short", "detailed")
+MAX_MEMORY_CHARS = 300  # language, answer_length, target_role
+MAX_NOTE_CHARS = 1000   # all notes together (one "note" item, new notes are appended)
+
 # --- Limits (per browser session) ---
 RATE_LIMIT_PER_MINUTE = 5  # user requests (chat turn, analysis, search) per 60 s
 SESSION_BUDGET_USD = 0.50

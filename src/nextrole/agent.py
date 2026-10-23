@@ -9,11 +9,12 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel
 
-from nextrole import config
+from nextrole import config, users
 from nextrole.analysis import gap_with_coverage
 from nextrole.monitoring import UsageTracker, logger, with_step
-from nextrole.prompts import CAREER_COACH_SYSTEM
+from nextrole.prompts import CAREER_COACH_SYSTEM, preferences_block
 from nextrole.rag.query_translation import QueryPlan, multi_query_search
+from nextrole.runtime import current_user_id
 from nextrole.tools.cv_skills import extract_skills as _extract_skills
 from nextrole.tools.cv_skills import get_llm
 from nextrole.tools.esco_mapping import map_to_esco as _map_to_esco
@@ -142,6 +143,25 @@ def search_knowledge(question: str, include_live: bool = False) -> dict:
     return KnowledgeResult(plan=plan, hits=hits).model_dump()
 
 
+@tool
+def remember_preference(key: str, value: str) -> dict:
+    """Save a preference for the logged-in user. Use ONLY when the user explicitly asks you to remember something.
+
+    Args:
+        key: One of "language" (e.g. "Deutsch" or "de"), "answer_length" ("short" or "detailed"),
+            "target_role" (e.g. "Data engineer") or "note" (a short fact the user wants you to remember).
+        value: The value to remember.
+    """
+    user_id = current_user_id()
+    if user_id is None:
+        return {"saved": False, "error": "Not logged in: guests have no memory. Log in to save preferences."}
+    try:
+        memory = users.remember_preference(user_id, key, value, source="chat")
+    except ValueError as e:
+        return {"saved": False, "error": str(e)}
+    return {"saved": True, "key": memory.key, "value": memory.value}
+
+
 TOOLS = [
     extract_skills,
     map_to_esco,
@@ -149,14 +169,19 @@ TOOLS = [
     compute_skill_gap,
     search_job_postings,
     search_knowledge,
+    remember_preference,
 ]
 
 
-def build_agent(language: str):
+def build_system_prompt(language: str, preferences: dict[str, str] | None = None) -> str:
+    return CAREER_COACH_SYSTEM.format(language=language) + preferences_block(preferences)
+
+
+def build_agent(language: str, preferences: dict[str, str] | None = None):
     return create_agent(
         model=get_llm(),
         tools=TOOLS,
-        system_prompt=CAREER_COACH_SYSTEM.format(language=language),
+        system_prompt=build_system_prompt(language, preferences),
     )
 
 
@@ -168,9 +193,14 @@ def _parse(content):
         return content
 
 
-def run_chat(messages: list[dict], language: str, run_config: RunnableConfig | None = None) -> dict:
+def run_chat(
+    messages: list[dict],
+    language: str,
+    run_config: RunnableConfig | None = None,
+    preferences: dict[str, str] | None = None,
+) -> dict:
     """Run one agent turn. messages: [{"role": "user"|"assistant", "content": str}, ...]."""
-    agent = build_agent(language)
+    agent = build_agent(language, preferences)
     logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
     try:
         # Callbacks in run_config also reach the LLM calls inside the tools
@@ -196,15 +226,19 @@ def run_chat(messages: list[dict], language: str, run_config: RunnableConfig | N
 
 
 def run_chat_stream(
-    messages: list[dict], language: str, run_config: RunnableConfig | None = None
+    messages: list[dict],
+    language: str,
+    run_config: RunnableConfig | None = None,
+    preferences: dict[str, str] | None = None,
 ) -> Iterator[dict]:
     """Run one agent turn and yield events while it runs (for the UI).
 
     Events: {"type": "tool_start", "id", "name", "args"},
             {"type": "tool_result", "id", "name", "result"},
             {"type": "answer", "text"}.
+    preferences: saved preferences of the logged-in user (None for guests).
     """
-    agent = build_agent(language)
+    agent = build_agent(language, preferences)
     logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
     try:
         # "updates" yields {node_name: state_update} after each step

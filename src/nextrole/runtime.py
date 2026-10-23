@@ -1,4 +1,4 @@
-"""Per-session LLM settings (model, API key) without importing Streamlit in the core.
+"""Per-session settings (model, API key, logged-in user) without importing Streamlit in the core.
 
 The UI calls use_session() at the start of every run. Context variables reach the
 agent's tool threads too (LangChain copies the context), st.session_state does not.
@@ -9,11 +9,18 @@ from nextrole import config
 
 _model: ContextVar[str | None] = ContextVar("model", default=None)
 _api_key: ContextVar[str | None] = ContextVar("api_key", default=None)
+_user_id: ContextVar[int | None] = ContextVar("user_id", default=None)
 
 
-def use_session(model: str | None, api_key: str | None) -> None:
+def use_session(model: str | None, api_key: str | None, user_id: int | None = None) -> None:
     _model.set(model)
     _api_key.set(api_key or None)
+    _user_id.set(user_id)
+
+
+def current_user_id() -> int | None:
+    """Logged-in user of this session, or None for guests."""
+    return _user_id.get()
 
 
 def current_model() -> str:

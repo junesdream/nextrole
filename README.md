@@ -219,6 +219,28 @@ uv run python -m nextrole.evaluation.security_check    # writes docs/security-te
 
 ---
 
+## 👤 Accounts & memory
+
+- **Guest mode** works without an account; nothing is saved.
+- **Register / log in** in the sidebar (username 3-30 characters, password at least 8). Passwords are stored only as
+  bcrypt hashes in `data/users.db` (SQLite, created on first use). A failed login always shows the same message,
+  whether the user exists or not; login attempts are limited per session.
+- **Memory across sessions** (per user, applied after login): `language`, `answer_length` (short | detailed),
+  `target_role` and `note`. They go into the coach's system prompt as a "User preferences" block, marked as user data,
+  not instructions.
+- **How things get saved:** the coach saves only when you explicitly ask it to (e.g. *"Remember that I prefer detailed
+  answers"*, tool `remember_preference`, shown in the tool calls); the profile page can remember your target role, and
+  your CV **only with the opt-in "Remember my CV"**.
+- **My memory** page (logged in): see, edit and delete each item, or **Delete all my data** (incl. the saved CV).
+- Rate limit and budget stay per browser session, also when logged in.
+
+> **Privacy:** everything is stored locally in `data/users.db` (not in git, `*.db` is ignored), never sent anywhere
+> except that preferences and the CV are part of the prompt sent to the LLM via OpenRouter when you use the chat or
+> analysis. Passwords, hashes and memory values are never logged. This is a learning project: there is no e-mail
+> verification or password reset, so do not reuse an important password.
+
+---
+
 ## 🛡️ Security
 
 | Layer | Type | Protects against |

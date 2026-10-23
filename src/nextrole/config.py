@@ -72,6 +72,12 @@ MAX_CV_CHARS = 20000  # longer CVs are rejected (cost + prompt size)
 MAX_MESSAGE_CHARS = 2000  # longer chat messages / search questions are rejected
 ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance <= this
 
+# --- Context7 (public remote MCP server, learning resources per plan step) ---
+CONTEXT7_MCP_URL = "https://mcp.context7.com/mcp"
+CONTEXT7_API_KEY = os.getenv("CONTEXT7_API_KEY")  # optional, higher rate limits; sent as header
+CONTEXT7_SNIPPET_CHARS = 400  # plain-text doc excerpt shown in the plan
+CONTEXT7_MAX_CANDIDATES = 3  # libraries the user can choose from
+
 # --- Monitoring ---
 # USD per 1M tokens; check current prices on openrouter.ai/models
 PRICES_PER_1M = {

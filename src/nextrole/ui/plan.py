@@ -10,8 +10,14 @@ import streamlit as st
 from nextrole import config
 from nextrole.analysis import AnalysisResult, run_analysis
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
+from nextrole.integrations.context7 import fetch_snippet, find_resources
 from nextrole.limits import check_request
-from nextrole.tools.learning_plan import LearningPlan, create_learning_plan
+from nextrole.tools.learning_plan import (
+    LearningPlan,
+    PlanStep,
+    add_resource,
+    create_learning_plan,
+)
 
 NICE_TO_HAVE_TOP = 15
 
@@ -99,6 +105,68 @@ def download_buttons(plan: LearningPlan, analysis: AnalysisResult) -> None:
     )
 
 
+def step_resources(i: int, step: PlanStep) -> None:
+    """Accepted resources of a step, plus Context7: search -> choose a library -> "Add to plan"."""
+    if step.resources:
+        st.markdown("**Resources:** " + " · ".join(f"[{r['title']}]({r['url']})" for r in step.resources))
+
+    # Proposals and excerpts survive reruns (radio choice, link text); key = step number + skill
+    proposals = st.session_state.setdefault("context7_proposals", {})
+    key = f"{i}:{step.skill}"
+    if st.button("Find learning resources (Context7)", key=f"c7_find_{key}"):
+        # Mapping the skill to a library is an LLM call -> same limits as other requests
+        ok, reason = check_request(
+            st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time()
+        )
+        if not ok:
+            st.warning(reason)
+        else:
+            with st.spinner(f"Searching Context7 for '{step.skill}'..."):
+                proposals[key] = find_resources(
+                    step.skill, run_config={"callbacks": [st.session_state["usage"]]}
+                )
+
+    proposal = proposals.get(key)
+    if proposal is None:
+        return
+    if proposal.status == "error":
+        st.error(f"Could not load resources: {proposal.error} The plan is unchanged.")
+        return
+    if proposal.status in ("not_applicable", "not_found"):
+        st.info(f"{proposal.message} The plan is unchanged.")
+        return
+
+    with st.container(border=True):
+        by_id = {c.library_id: c for c in proposal.candidates}
+        chosen = by_id[st.radio(
+            f"Context7 libraries for **{proposal.library_name}**",
+            list(by_id),
+            format_func=lambda library_id: f"{by_id[library_id].title} – {by_id[library_id].url}",
+            key=f"c7_choice_{key}",
+        )]
+        st.markdown(f"[Open {chosen.title} on Context7]({chosen.url})")
+
+        # Only the chosen library is fetched (once per library)
+        snippets = st.session_state.setdefault("context7_snippets", {})
+        if chosen.library_id not in snippets:
+            with st.spinner(f"Loading {chosen.title} docs..."):
+                snippets[chosen.library_id] = fetch_snippet(chosen, step.skill)
+        docs = snippets[chosen.library_id]
+        if docs.error:
+            st.warning(f"Could not load the docs excerpt: {docs.error}")
+        elif docs.snippet:
+            st.text(docs.snippet)
+
+        title = st.text_input(
+            "Link text", value=f"{chosen.title} docs", key=f"c7_title_{key}_{chosen.library_id}"
+        )
+        if st.button("Add to plan", key=f"c7_add_{key}"):
+            resource = {"title": title.strip() or chosen.title, "url": chosen.url, "library": chosen.title}
+            if add_resource(step, resource):
+                st.rerun()  # show the new resource in the list above
+            st.info("This resource is already in the plan.")
+
+
 def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
     occ = analysis.occupation
     gap = analysis.gap
@@ -146,6 +214,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
             st.markdown(f"**Action:** {step.action}")
             if step.evidence_ad_ids:
                 st.caption("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids))
+            step_resources(i, step)
     download_buttons(plan, analysis)
 
     with st.expander(f"Sources ({len(analysis.jobs.hits)} job ads)"):

@@ -4,7 +4,8 @@ import json
 import openai
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+from pydantic.json_schema import SkipJsonSchema
 
 from nextrole.analysis import AnalysisResult
 from nextrole.monitoring import with_step
@@ -20,6 +21,16 @@ class PlanStep(BaseModel):
     action: str                 # concrete task
     duration_weeks: int
     evidence_ad_ids: list[int]  # ad_ids from the analysis job hits
+    # Learning resources the user accepted (Context7); not in the LLM schema
+    resources: SkipJsonSchema[list[dict]] = Field(default_factory=list)
+
+
+def add_resource(step: PlanStep, resource: dict) -> bool:
+    """Add a resource to a step; the same URL twice is ignored. True if it was added."""
+    if any(r.get("url") == resource.get("url") for r in step.resources):
+        return False
+    step.resources.append(resource)
+    return True
 
 
 class LearningPlan(BaseModel):

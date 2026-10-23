@@ -54,6 +54,11 @@ COLLECTION_JOBS_FULL = "job_postings_full"  # 1 ad = 1 document (A/B test vs. ch
 # Job ads for agent and analysis: full ads (A) won on context precision/recall,
 # see docs/rag-evaluation.md ("Decision"). The knowledge base page keeps chunks (B) as default.
 COLLECTION_JOBS_AGENT = COLLECTION_JOBS_FULL
+# Hybrid = BM25 + vector search merged with RRF (rag/hybrid.py); score is then RRF (bigger = better)
+USE_HYBRID_FOR_KNOWLEDGE = True   # chat tool search_knowledge + knowledge base page (keyword queries)
+USE_HYBRID_FOR_ANALYSIS = False   # analysis, plan, occupation vote; see docs/rag-evaluation.md (lower recall)
+# Label for job ad scores in plan page and PDF export (analysis results)
+SCORE_LABEL = "RRF score" if USE_HYBRID_FOR_ANALYSIS else "distance"
 COLLECTION_SKILLS = "skills"
 COLLECTION_OCCUPATIONS = "occupations"
 

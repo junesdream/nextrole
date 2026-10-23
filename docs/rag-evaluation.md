@@ -37,6 +37,7 @@ Goal: find out whether retrieval works better with whole job ads (A) or with chu
 |---|---|---|---|---|---|---|
 | A: full ads | 0.50 | 0.94 | 0.75 | 0.94 | 0.57 | 13.6 s |
 | B: chunks 1000/200 | 0.62 | 0.70 | 0.49 | 0.96 | 0.47 | 13.3 s |
+| C: hybrid full ads | 0.50 | 0.86 | 0.50 | 0.97 | 0.65 | 11.0 s |
 
 ## Result
 
@@ -59,6 +60,15 @@ Why (interpretation): a full ad contains its whole skill list in one document, w
 - **Trade-off:** B had the better top-1 hit_rate (0.62 vs. 0.50) and slightly higher faithfulness (0.96 vs. 0.94).
   With 8 questions, one question is 12.5 points, so the hit_rate difference is one question.
 - Sources and the learning plan still show ad_id, occupation and a snippet (first 300 chars of the ad).
+
+### Hybrid search (C)
+
+| where | search | reason |
+|---|---|---|
+| Chat tool `search_knowledge` | hybrid (C), `USE_HYBRID_FOR_KNOWLEDGE = True` | Users often ask with keywords (tools, technologies) that BM25 matches exactly. C had the best answer_relevancy (0.65), faithfulness (0.97) and latency (11.0 s), with context_precision close to A (0.86 vs. 0.94). |
+| Knowledge base page | hybrid by default (checkbox "Hybrid search (BM25 + vector)") | Same keyword queries as the chat; the checkbox switches back to vector search, and each hit list shows which method was used. |
+| Analysis and learning plan (`search_job_postings`) | vector (A), `USE_HYBRID_FOR_ANALYSIS = False` | C has much lower context_recall (0.50 vs. 0.75), so fewer of the required skills reach the LLM. |
+| Occupation vote (`get_occupation_requirements`) | vector (A), `USE_HYBRID_FOR_ANALYSIS = False` | No gain in hit_rate (0.50 for both); the vote decides the whole skill gap, so it keeps the better-tested vector search. |
 
 ## Limitations
 

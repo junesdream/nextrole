@@ -1,8 +1,10 @@
-"""RAG evaluation: full ads (A) vs. chunks (B), with hit rate and 4 ragas metrics.
+"""RAG evaluation: full ads (A) vs. chunks (B) vs. hybrid (C), with hit rate and 4 ragas metrics.
 
 Needs job_postings_full: uv run python -m nextrole.pipeline.ingest --only-full
 Run: uv run python -m nextrole.evaluation.rag_eval
+Only C (appends its row to docs/rag-evaluation.md): uv run python -m nextrole.evaluation.rag_eval --only C
 """
+import argparse
 import json
 import math
 import warnings
@@ -33,9 +35,11 @@ K = 4
 TESTSET_FILE = config.PROJECT_ROOT / "docs" / "rag-testset.json"
 REPORT_FILE = config.PROJECT_ROOT / "docs" / "rag-evaluation.md"
 
+# name -> (collection, hybrid search); the letter before ":" is used by --only
 STRATEGIES = {
-    "A: full ads": config.COLLECTION_JOBS_FULL,
-    "B: chunks 1000/200": config.COLLECTION_JOBS,
+    "A: full ads": (config.COLLECTION_JOBS_FULL, False),
+    "B: chunks 1000/200": (config.COLLECTION_JOBS, False),
+    "C: hybrid full ads": (config.COLLECTION_JOBS_FULL, True),
 }
 METRICS = ["context_precision", "context_recall", "faithfulness", "answer_relevancy"]
 
@@ -82,14 +86,16 @@ def build_testset() -> list[dict]:
     return testset
 
 
-def run_strategy(collection: str, testset: list[dict], tracker: UsageTracker) -> tuple[list[SingleTurnSample], dict]:
+def run_strategy(
+    collection: str, testset: list[dict], tracker: UsageTracker, hybrid: bool = False
+) -> tuple[list[SingleTurnSample], dict]:
     """Retrieve + answer every question; returns ragas samples and hit rate / latency."""
     llm = get_llm()
     run_config = {"callbacks": [tracker]}
     samples, hits, latencies = [], 0, []
     for item in testset:
         start = perf_counter()
-        _, results = multi_query_search(collection, item["question"], k=K, run_config=run_config)
+        _, results = multi_query_search(collection, item["question"], k=K, run_config=run_config, hybrid=hybrid)
         contexts = [doc.page_content for doc, _ in results]
         context_text = "\n\n".join(f"[Ad {doc.metadata['ad_id']}]\n{doc.page_content}" for doc, _ in results)
         answer = llm.invoke(
@@ -144,24 +150,27 @@ def table(rows: dict[str, dict]) -> list[str]:
 
 def result_section(rows: dict[str, dict]) -> list[str]:
     """Which strategy wins, per metric and overall (latency: lower is better)."""
-    (name_a, a), (name_b, b) = rows.items()
-    wins = {name_a: [], name_b: []}
+    wins = {name: [] for name in rows}
     for m in ["hit_rate", *METRICS]:
-        if math.isnan(a[m]) or math.isnan(b[m]) or a[m] == b[m]:
+        values = {name: r[m] for name, r in rows.items() if not math.isnan(r[m])}
+        if not values:
             continue
-        wins[name_a if a[m] > b[m] else name_b].append(m)
-    faster = name_a if a["latency"] < b["latency"] else name_b
+        best = max(values.values())
+        leaders = [name for name, v in values.items() if v == best]
+        if len(leaders) == 1:  # ties count for nobody
+            wins[leaders[0]].append(m)
+    faster = min(rows, key=lambda name: rows[name]["latency"])
 
-    if len(wins[name_a]) == len(wins[name_b]):
-        verdict = "No clear winner: both strategies win on the same number of quality metrics."
+    most = max(len(w) for w in wins.values())
+    winners = [name for name, w in wins.items() if len(w) == most]
+    if len(winners) > 1:
+        verdict = "No clear winner: several strategies win on the same number of quality metrics."
     else:
-        winner = max(wins, key=lambda n: len(wins[n]))
-        verdict = f"**{winner}** wins on {len(wins[winner])} of {1 + len(METRICS)} quality metrics."
+        verdict = f"**{winners[0]}** wins on {most} of {1 + len(METRICS)} quality metrics."
     lines = [
         verdict,
         "",
-        f"- {name_a} is better on: {', '.join(wins[name_a]) or '-'}",
-        f"- {name_b} is better on: {', '.join(wins[name_b]) or '-'}",
+        *(f"- {name} is best on: {', '.join(w) or '-'}" for name, w in wins.items()),
         f"- Faster on average: {faster}",
         "",
         ("Why (interpretation): a full ad contains its whole skill list in one document, which helps "
@@ -172,29 +181,83 @@ def result_section(rows: dict[str, dict]) -> list[str]:
     return lines
 
 
+def run_all(strategies: dict[str, tuple[str, bool]], testset: list[dict], tracker: UsageTracker) -> dict[str, dict]:
+    rows: dict[str, dict] = {}
+    for name, (collection, hybrid) in strategies.items():
+        print(f"\nRunning {name} ({collection}, hybrid={hybrid})...")
+        samples, stats = run_strategy(collection, testset, tracker, hybrid)
+        rows[name] = {**stats, **score(samples, tracker)}
+    return rows
+
+
+def append_rows(rows: dict[str, dict]) -> None:
+    """Add (or replace) rows in the results table of the existing report; everything else stays."""
+    lines = REPORT_FILE.read_text(encoding="utf-8").splitlines()
+    header = next(i for i, line in enumerate(lines) if line.startswith("| strategy |"))
+    end = header + 2  # after header and separator line
+    while end < len(lines) and lines[end].startswith("|"):
+        end += 1
+    table_lines = lines[header + 2:end]
+    for name, row in zip(rows, table(rows)[2:]):
+        table_lines = [line for line in table_lines if not line.startswith(f"| {name} |")]
+        table_lines.append(row)
+    lines[header + 2:end] = table_lines
+    REPORT_FILE.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def run_only(letter: str) -> None:
+    """Run one strategy and append its row to the existing report (A and B rows stay)."""
+    if not REPORT_FILE.exists():
+        raise SystemExit(f"{REPORT_FILE} not found; run the full evaluation first.")
+    # Same questions as the existing rows
+    if TESTSET_FILE.exists():
+        testset = json.loads(TESTSET_FILE.read_text(encoding="utf-8"))
+    else:
+        testset = build_testset()
+    strategies = {name: s for name, s in STRATEGIES.items() if name.startswith(f"{letter}:")}
+
+    tracker = UsageTracker()
+    rows = run_all(strategies, testset, tracker)
+    append_rows(rows)
+
+    totals = tracker.totals()
+    print()
+    print("\n".join(table(rows)))
+    print(f"\nCost: {totals['calls']} LLM calls, USD {totals['cost']:.4f}")
+    print(f"Row added to {REPORT_FILE}")
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument(
+        "--only",
+        choices=[name.split(":")[0] for name in STRATEGIES],
+        help="Run only this strategy and append its row to the existing report.",
+    )
+    args = parser.parse_args()
+    if args.only:
+        run_only(args.only)
+        return
+
     testset = build_testset()
     TESTSET_FILE.write_text(json.dumps(testset, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Test set: {len(testset)} questions -> {TESTSET_FILE}")
 
     tracker = UsageTracker()
-    rows: dict[str, dict] = {}
-    for name, collection in STRATEGIES.items():
-        print(f"\nRunning {name} ({collection})...")
-        samples, stats = run_strategy(collection, testset, tracker)
-        rows[name] = {**stats, **score(samples, tracker)}
+    rows = run_all(STRATEGIES, testset, tracker)
 
     totals = tracker.totals()
     lines = [
         "# RAG evaluation: full ads vs. chunks",
         "",
         ("Goal: find out whether retrieval works better with whole job ads (A) or with chunks (B), "
-        "measured with a hit rate and four ragas metrics."),
+        "and whether hybrid search (C) improves on A, measured with a hit rate and four ragas metrics."),
         "",
         f"- Date: {date.today().isoformat()}",
         f"- LLM (answer + judge): `{get_llm().model_name}`, embeddings: `{config.EMBEDDING_MODEL}`",
         (f"- Retrieval: `multi_query_search`, k={K}; A = `{config.COLLECTION_JOBS_FULL}` (1 ad = 1 document), "
-        f"B = `{config.COLLECTION_JOBS}` (chunk size {config.CHUNK_SIZE}, overlap {config.CHUNK_OVERLAP})"),
+        f"B = `{config.COLLECTION_JOBS}` (chunk size {config.CHUNK_SIZE}, overlap {config.CHUNK_OVERLAP}), "
+        f"C = `{config.COLLECTION_JOBS_FULL}` with hybrid search (BM25 + vector, RRF)"),
         f"- Cost of this run: {totals['calls']} LLM calls, USD {totals['cost']:.4f} (embeddings not counted)",
         "",
         "## Test set",

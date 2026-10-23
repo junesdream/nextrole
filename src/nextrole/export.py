@@ -6,6 +6,7 @@ from datetime import date
 
 from fpdf import FPDF
 
+from nextrole import config
 from nextrole.analysis import AnalysisResult
 from nextrole.tools.learning_plan import LearningPlan
 
@@ -109,7 +110,7 @@ def plan_to_pdf(plan: LearningPlan, analysis: AnalysisResult) -> bytes:
 
     heading("Sources", 14)
     for h in analysis.jobs.hits:
-        paragraph(f"Ad {h.ad_id} - {h.esco_label} (distance {h.score:.3f})", "B")
+        paragraph(f"Ad {h.ad_id} - {h.esco_label} ({config.SCORE_LABEL} {h.score:.3f})", "B")
         paragraph(h.snippet)
         pdf.ln(2)
 

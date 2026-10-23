@@ -184,3 +184,21 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: model in config only (no choice in the UI); limits only in the provider dashboard.
 - Learned: Agent tools run in separate threads and cannot see st.session_state -> context variables are needed.
   The embedding model must stay fixed, because the vector DB was built with it.
+
+## Step 30: RAG evaluation and A/B test (H7, H2)
+- What: rag_eval.py with 8 test questions (reference = top required skills from the CSV); hit rate + RAGAs
+  (context precision, context recall, faithfulness, answer relevancy) for A = full ads vs B = chunks 1000/200.
+  Results: A precision 0.94 / recall 0.75, B 0.70 / 0.49. Agent and plan use A; knowledge base search keeps B with A/B view.
+  Learning plan limited to 6 steps, evidence first.
+- Why: Covers Hard 7 and Hard 2; decision based on measurements instead of guessing.
+- Alternative: keep chunks everywhere (worse precision and recall), only manual testing.
+- Learned: Whole job ads keep all required skills together; with only 8 questions, a hit-rate difference of 1 question is not meaningful.
+
+## Step 31: Hybrid search (H1)
+- What: rag/hybrid.py: BM25 (rank-bm25) + vector search merged with Reciprocal Rank Fusion (own rrf_merge, tested);
+  strategy C in rag_eval.py.
+- Why: Covers Hard 1; keywords like "SAP R3" or "PHP" need exact matching.
+- Result: C precision 0.86 / recall 0.50 vs A 0.94 / 0.75 -> analysis and plan use vector search;
+  chat tool search_knowledge and the knowledge base page use hybrid (keyword queries like "SAP R3").
+- Alternative: LangChain EnsembleRetriever (moved packages in v1, version risk).
+- Learned: Hybrid helps keyword queries, not natural-language questions; the test set decides, not the trend.

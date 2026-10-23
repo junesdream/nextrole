@@ -21,6 +21,8 @@ JOB_COLLECTIONS = {config.COLLECTION_JOBS, config.COLLECTION_JOBS_FULL}
 AB_COLLECTIONS = {"A: full ads": config.COLLECTION_JOBS_FULL, "B: chunks 1000/200": config.COLLECTION_JOBS}
 SNIPPET_CHARS = 300
 ALL = "All"
+METHOD_HYBRID = "Hybrid (BM25 + vector, RRF) · score = RRF, bigger = better"
+METHOD_VECTOR = "Vector · score = distance, smaller = more similar"
 
 
 @st.cache_data(show_spinner=False)
@@ -39,7 +41,8 @@ def occupation_table() -> pd.DataFrame:
     return pd.DataFrame(rows).sort_values("Ads", ascending=False)
 
 
-def show_hits(hits: list) -> None:
+def show_hits(hits: list, hybrid: bool) -> None:
+    st.caption(f"Method: {METHOD_HYBRID if hybrid else METHOD_VECTOR}")
     if not hits:
         st.info("No hits found.")
     for doc, score in hits:
@@ -96,6 +99,11 @@ question = st.text_input(
 )
 
 compare = st.checkbox("Compare chunking A/B", help="Search full ads (A) and chunks (B) side by side.")
+hybrid = st.checkbox(
+    "Hybrid search (BM25 + vector)",
+    value=config.USE_HYBRID_FOR_KNOWLEDGE,
+    help="Keyword search (BM25) and vector search, merged with Reciprocal Rank Fusion.",
+)
 cols = st.columns(3)
 collection = cols[0].selectbox("Collection", COLLECTIONS, disabled=compare)
 label_filter = ALL
@@ -123,23 +131,25 @@ elif search:
         try:
             with st.spinner("Searching full ads and chunks..."):
                 results = {
-                    name: multi_query_search(coll, question, k, metadata_filter, run_config=run_config)
+                    name: multi_query_search(coll, question, k, metadata_filter, run_config=run_config, hybrid=hybrid)
                     for name, coll in AB_COLLECTIONS.items()
                 }
         except (RuntimeError, ValueError) as e:
             st.error(f"Sorry, the search failed: {e}")
         else:
-            st.caption("Score = distance, smaller = more similar. Full ads and chunks have different "
-                       "distance ranges, so compare the hits, not the scores across columns.")
+            st.caption("Full ads and chunks have different score ranges, "
+                       "so compare the hits, not the scores across columns.")
             for col, (name, (plan, hits)) in zip(st.columns(2), results.items()):
                 with col:
                     st.subheader(name)
                     st.caption(f"English query: {plan.english_query}")
-                    show_hits(hits)
+                    show_hits(hits, hybrid)
     else:
         try:
             with st.spinner("Searching..."):
-                plan, hits = multi_query_search(collection, question, k, metadata_filter, run_config=run_config)
+                plan, hits = multi_query_search(
+                    collection, question, k, metadata_filter, run_config=run_config, hybrid=hybrid
+                )
         except (RuntimeError, ValueError) as e:
             st.error(f"Sorry, the search failed: {e}")
         else:
@@ -149,5 +159,5 @@ elif search:
             st.markdown(f"**3. English query:** {plan.english_query}")
             st.markdown("**4. Variants:**")
             st.markdown("\n".join(f"- {v}" for v in plan.variants))
-            st.markdown(f"**5. Hits:** {len(hits)} (score = distance, smaller = more similar)")
-            show_hits(hits)
+            st.markdown(f"**5. Hits:** {len(hits)}")
+            show_hits(hits, hybrid)

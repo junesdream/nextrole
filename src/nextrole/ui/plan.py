@@ -7,6 +7,7 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
+from nextrole import config
 from nextrole.analysis import AnalysisResult, run_analysis
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.limits import check_request
@@ -149,7 +150,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
 
     with st.expander(f"Sources ({len(analysis.jobs.hits)} job ads)"):
         for h in analysis.jobs.hits:
-            st.markdown(f"**Ad {h.ad_id}** · {h.esco_label} · distance {h.score:.3f}")
+            st.markdown(f"**Ad {h.ad_id}** · {h.esco_label} · {config.SCORE_LABEL} {h.score:.3f}")
             st.caption(h.snippet)
 
 

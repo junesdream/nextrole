@@ -7,6 +7,7 @@ from pydantic import BaseModel
 from nextrole import config
 from nextrole.pipeline.ingest import parse_skills
 from nextrole.rag import retriever
+from nextrole.rag.hybrid import hybrid_search
 
 
 class OccupationRequirements(BaseModel):
@@ -27,7 +28,8 @@ def get_occupation_requirements(role: str) -> OccupationRequirements:
         raise ValueError("Role must not be empty.")
 
     # a) majority vote over the closest job ads (1 ad = 1 vote with full ads)
-    results = retriever.search(config.COLLECTION_JOBS_AGENT, role.strip(), k=20)
+    search = hybrid_search if config.USE_HYBRID_FOR_ANALYSIS else retriever.search
+    results = search(config.COLLECTION_JOBS_AGENT, role.strip(), k=20)
     if not results:
         raise ValueError(f"No occupation found for role {role!r}. Is the knowledge base built?")
     # Counter keeps hit order, so ties go to the label with the best-ranked hit

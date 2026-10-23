@@ -4,6 +4,7 @@ from datetime import date
 
 import streamlit as st
 
+from nextrole import config
 from nextrole.agent import run_chat_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
@@ -72,7 +73,7 @@ def show_details(tool_calls: list[dict]) -> None:
     if sources:
         with st.expander("Sources"):
             for s in sources:
-                st.markdown(f"**Ad {s['ad_id']}** · {s['esco_label']} · distance {s['score']:.3f}")
+                st.markdown(f"**Ad {s['ad_id']}** · {s['esco_label']} · {config.SCORE_LABEL} {s['score']:.3f}")
                 st.caption(s["snippet"])
 
 

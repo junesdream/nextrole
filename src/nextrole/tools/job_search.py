@@ -3,6 +3,7 @@ from pydantic import BaseModel
 
 from nextrole import config
 from nextrole.rag import retriever
+from nextrole.rag.hybrid import hybrid_search
 
 SNIPPET_CHARS = 300
 
@@ -10,7 +11,7 @@ SNIPPET_CHARS = 300
 class JobHit(BaseModel):
     ad_id: int        # row index in the JobSet CSV
     esco_label: str
-    score: float      # Chroma distance (lower = more similar)
+    score: float      # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)
     snippet: str      # first SNIPPET_CHARS chars of the ad
 
 
@@ -30,11 +31,10 @@ def search_job_postings(
         raise ValueError("Role must not be empty.")
 
     metadata_filter = {"esco_label": esco_label} if esco_label else None
-    results = retriever.search(
-        config.COLLECTION_JOBS_AGENT, role.strip(), k, metadata_filter=metadata_filter
-    )
+    search = hybrid_search if config.USE_HYBRID_FOR_ANALYSIS else retriever.search
+    results = search(config.COLLECTION_JOBS_AGENT, role.strip(), k, metadata_filter=metadata_filter)
 
-    # Sorted by distance: the first hit per ad is its best (with full ads there is one per ad anyway)
+    # Sorted best first: the first hit per ad is its best (with full ads there is one per ad anyway)
     hits: dict[int, JobHit] = {}
     for doc, score in results:
         ad_id = int(doc.metadata["ad_id"])

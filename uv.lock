@@ -2182,6 +2182,7 @@ name = "nextrole"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "altair" },
     { name = "bcrypt" },
     { name = "datasets" },
     { name = "fpdf2" },
@@ -2208,6 +2209,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "altair", specifier = ">=6.3.0" },
     { name = "bcrypt", specifier = ">=5.0.0" },
     { name = "datasets", specifier = ">=5.1.0" },
     { name = "fpdf2", specifier = ">=2.8.9" },

@@ -257,3 +257,28 @@ All decisions made by me, 2026-10-20/21.
 - Why: Oleg challenge 11; the user's work is never lost and unfinished results are never shown as complete.
 - Alternative: show a generic error and let the user start again.
 - Learned: Returning tool errors as structured results lets the agent explain what is missing instead of crashing.
+
+## Step 38: Oleg challenge 5 (part A) – focus the learning plan on selected skills
+
+**What:** The "Missing" table on the Skill gap & plan page is selectable
+(st.dataframe, on_select, multi-row). "Update plan for selected skills"
+creates a learning plan only for the selected skills; "Reset to full plan"
+returns to the full plan. The plan_cache key includes the sorted selected
+skills, so the same selection never triggers a second LLM call.
+After the LLM call, Python keeps only steps whose skill matches a selected
+skill and warns about selected skills without a step. Max. 6 steps; a
+caption explains this when more are selected. `altair` added to
+pyproject.toml (it was imported but only installed via Streamlit).
+
+**Why:** Oleg challenge 5 asks for tool results the user can click to
+refine the result. The filter in code is needed because the prompt alone
+did not stop the LLM from adding extra skills.
+
+**Alternative:** Only a prompt instruction (not reliable, see Learned);
+a chat command instead of a table selection (less discoverable).
+
+**Learned:** The first version returned 4 steps for 2 selected skills and
+French translations in skill names. A deterministic filter after the LLM
+call fixed both. Steps without a supporting ad are shown honestly
+("no evidence in the retrieved ads") instead of inventing a source.
+CV skill extraction is not fully deterministic between two analyses.

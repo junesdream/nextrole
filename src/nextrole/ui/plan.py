@@ -15,16 +15,22 @@ from nextrole.limits import check_request
 from nextrole.monitoring import log_event
 from nextrole.resilience import call_tool, is_tool_error
 from nextrole.tools.learning_plan import (
+    MAX_FOCUS_SKILLS,
     LearningPlan,
     PlanStep,
     add_resource,
     create_learning_plan,
+    focus_key,
+    focus_plan_skills,
+    selected_skills,
+    unplanned_skills,
 )
 from nextrole.ui import require_profile
 
 NICE_TO_HAVE_TOP = 15
 PLAN_STEP = "create_learning_plan"
 STATUS_ICONS = {"done": "✅", "failed": "⚠️", "not run": "⏸️"}
+MISSING_SELECT_KEY = "missing_select"
 
 
 def skill_table(title: str, skills: list[str], top: int | None = None) -> None:
@@ -65,13 +71,20 @@ def get_analysis(cv_text: str, target_role: str, status) -> AnalysisProgress:
     return cache[key]
 
 
-def get_plan(analysis: AnalysisResult, cv_text: str, language: str, status) -> LearningPlan | dict:
-    """Create the learning plan once per (cv_text, target_role, language).
+def plan_key(cv_text: str, target_role: str, language: str, focus: tuple[str, ...] = ()) -> tuple:
+    """plan_cache key; focus = sorted selected skills, () = full plan."""
+    return (cv_text, target_role, language, focus)
+
+
+def get_plan(
+    analysis: AnalysisResult, cv_text: str, language: str, status, focus: tuple[str, ...] = ()
+) -> LearningPlan | dict:
+    """Create the learning plan once per (cv_text, target_role, language, focus).
 
     Returns the plan, or the error result of resilience.call_tool (not cached, so a retry runs it again).
     """
     cache = st.session_state.setdefault("plan_cache", {})
-    key = (cv_text, analysis.target_role, language)
+    key = plan_key(cv_text, analysis.target_role, language, focus)
     if key in cache:
         st.write(f"✅ {PLAN_STEP} (saved)")
         return cache[key]
@@ -79,7 +92,8 @@ def get_plan(analysis: AnalysisResult, cv_text: str, language: str, status) -> L
     status.update(label="Creating learning plan...")
     start = perf_counter()
     plan = call_tool(
-        PLAN_STEP, create_learning_plan, analysis, language, run_config={"callbacks": [st.session_state["usage"]]}
+        PLAN_STEP, create_learning_plan, analysis, language,
+        run_config={"callbacks": [st.session_state["usage"]]}, focus_skills=focus,
     )
     if is_tool_error(plan):
         st.write(f"⚠️ {PLAN_STEP} failed: {plan['reason']}")
@@ -110,6 +124,55 @@ def show_steps(progress: AnalysisProgress, plan_error: dict | None, has_plan: bo
 def request_retry() -> None:
     # Button callback: runs before the next script run, which then resumes the analysis
     st.session_state["retry_analysis"] = True
+
+
+def request_plan(focus: tuple[str, ...]) -> None:
+    # Button callback: the next script run creates (or loads) the plan for these skills; () = full plan
+    st.session_state["plan_request"] = focus
+
+
+def missing_table(missing: list[str]) -> list[str]:
+    """The "Missing" table with row selection. Returns the selected skills."""
+    st.markdown(f"**Missing** ({len(missing)})")
+    st.caption("Select skills to focus your plan on")
+    event = st.dataframe(
+        pd.DataFrame({"Skill": missing}), hide_index=True, width="stretch",
+        on_select="rerun", selection_mode="multi-row", key=MISSING_SELECT_KEY,
+    )
+    return selected_skills(missing, event.selection.rows)
+
+
+def focus_controls(analysis: AnalysisResult, plan: LearningPlan, selected: list[str], stale: bool) -> None:
+    """Buttons to focus the plan on the selected skills or go back to the full plan, and a failed update."""
+    focus = st.session_state.get("plan_focus", ())
+    if focus:
+        planned = focus_plan_skills(analysis, focus)
+        st.caption(f"Focused on {len(planned)} selected skills: " + ", ".join(planned))
+        # The LLM can leave out a skill; the extra steps it adds are already dropped
+        left_out = unplanned_skills(plan, planned)
+        if left_out:
+            st.warning("The plan has no step for these selected skills: " + ", ".join(left_out))
+    if len(selected) > MAX_FOCUS_SKILLS:
+        # selected is in table order = gap priority order
+        st.caption(
+            f"{len(selected)} skills selected: only the first {MAX_FOCUS_SKILLS} (gap priority order) are planned: "
+            + ", ".join(selected[:MAX_FOCUS_SKILLS])
+        )
+    cols = st.columns(2)
+    cols[0].button(
+        "Update plan for selected skills", on_click=request_plan, args=(focus_key(selected),),
+        disabled=not selected or stale, icon="🎯",
+        help="Run 'Analyze my profile' first: your profile, language or model changed." if stale else None,
+    )
+    cols[1].button("Reset to full plan", on_click=request_plan, args=((),), disabled=not focus or stale)
+
+    error, failed_focus = st.session_state.get("plan_error"), st.session_state.get("plan_error_focus")
+    if error and failed_focus is not None:
+        st.warning(f"The plan could not be updated ({error['reason']}). The plan below is unchanged.")
+        if error["retryable"]:
+            st.button("Retry plan update", on_click=request_plan, args=(failed_focus,), icon="🔁")
+        else:
+            st.info("This update fails again with the same input. Please select other skills.")
 
 
 def votes_chart(votes: dict[str, int]) -> None:
@@ -207,7 +270,7 @@ def step_resources(i: int, step: PlanStep) -> None:
             st.info("This resource is already in the plan.")
 
 
-def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
+def show_results(analysis: AnalysisResult, plan: LearningPlan, stale: bool) -> None:
     occ = analysis.occupation
     gap = analysis.gap
     st.subheader(f"Matched occupation: {occ.occupation}")
@@ -228,7 +291,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
     with cols[0]:
         skill_table("Have", gap.have)
     with cols[1]:
-        skill_table("Missing", gap.missing)
+        selected = missing_table(gap.missing)
     with cols[2]:
         skill_table("Nice to have", gap.optional_missing, top=NICE_TO_HAVE_TOP)
 
@@ -245,6 +308,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan) -> None:
             st.write("No skills were counted as covered.")
 
     st.subheader("Learning plan")
+    focus_controls(analysis, plan, selected, stale)
     st.write(plan.summary)
     for i, step in enumerate(plan.steps, 1):
         with st.container(border=True):
@@ -281,8 +345,38 @@ def needs_llm() -> bool:
     cv_text, role, language = profile_key[:3]
     progress = st.session_state.get("analysis_cache", {}).get((cv_text, role))
     return progress is None or not progress.complete or (
-        cv_text, role, language
-    ) not in st.session_state.get("plan_cache", {})
+        plan_key(cv_text, role, language) not in st.session_state.get("plan_cache", {})
+    )
+
+
+def update_plan(focus: tuple[str, ...]) -> None:
+    """Plan of the shown analysis for the focus skills (() = full plan); the same focus is loaded from the cache."""
+    analysis = st.session_state["analysis"]
+    cv_text, _, language, _ = st.session_state["analysis_profile"]
+    if plan_key(cv_text, analysis.target_role, language, focus) not in st.session_state.get("plan_cache", {}):
+        ok, reason = check_request(
+            st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time()
+        )
+        if not ok:
+            st.warning(reason)
+            return
+    if st.session_state.get("plan_error_focus") == focus:
+        log_event("retry", step=PLAN_STEP, trigger="user", from_step=PLAN_STEP)
+    with st.status("Updating learning plan...", expanded=True) as status:
+        plan = get_plan(analysis, cv_text, language, status, focus)
+        failed = is_tool_error(plan)
+        status.update(
+            label="Plan update failed" if failed else "Done", state="error" if failed else "complete", expanded=False
+        )
+    if failed:
+        # Not cached and the old plan stays: "Retry plan update" requests the same focus again
+        st.session_state["plan_error"] = plan
+        st.session_state["plan_error_focus"] = focus
+        return
+    st.session_state["learning_plan"] = plan
+    st.session_state["plan_focus"] = focus
+    st.session_state["plan_error"] = None
+    st.session_state["plan_error_focus"] = None
 
 
 limit_ok, limit_reason = True, None
@@ -302,6 +396,7 @@ elif run_now:
                   from_step=failed.error.step if failed and failed.error else PLAN_STEP)
     st.session_state["analysis_run"] = profile_key  # last profile we tried (for the step list below)
     st.session_state["plan_error"] = None
+    st.session_state["plan_error_focus"] = None
     try:
         with st.status("Analyzing...", expanded=True) as status:
             cv_text = st.session_state["cv_text"]
@@ -322,9 +417,17 @@ elif run_now:
             # Result shown on reruns (e.g. opening an expander) without clicking again
             st.session_state["analysis"] = progress.result()
             st.session_state["learning_plan"] = plan
+            # A new analysis starts with the full plan; old row numbers would select other skills
+            st.session_state["plan_focus"] = ()
+            st.session_state.pop(MISSING_SELECT_KEY, None)
             st.session_state["analysis_profile"] = profile_key
         elif is_tool_error(plan):
             st.session_state["plan_error"] = plan
+
+# Focus or reset button clicked (callback): update the shown plan before the page is drawn
+plan_request = st.session_state.pop("plan_request", None)
+if plan_request is not None and not run_now and "analysis" in st.session_state:
+    update_plan(plan_request)
 
 # Last run for this profile incomplete: step list + retry instead of (old or partial) results
 progress = (
@@ -332,7 +435,7 @@ progress = (
     if st.session_state.get("analysis_run") == profile_key else None
 )
 plan_error = st.session_state.get("plan_error")
-has_plan = profile_key[:3] in st.session_state.get("plan_cache", {})
+has_plan = plan_key(*profile_key[:3]) in st.session_state.get("plan_cache", {})
 if progress is not None and not (progress.complete and has_plan):
     st.subheader("Analysis incomplete")
     show_steps(progress, plan_error, has_plan)
@@ -347,6 +450,7 @@ if progress is not None and not (progress.complete and has_plan):
     elif error:
         st.info("This step fails again with the same input. Please check your profile (CV and target role).")
 elif "analysis" in st.session_state:
-    if st.session_state.get("analysis_profile") != profile_key:
+    stale = st.session_state.get("analysis_profile") != profile_key
+    if stale:
         st.warning("Your profile, language or model changed. Click 'Analyze my profile' to update.")
-    show_results(st.session_state["analysis"], st.session_state["learning_plan"])
+    show_results(st.session_state["analysis"], st.session_state["learning_plan"], stale)

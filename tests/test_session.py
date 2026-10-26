@@ -79,6 +79,6 @@ def test_logout_then_login_as_other_user_leaks_nothing():
     login(at, "bob")
     assert header(at) == ["👤 Signed in as bob"]
     for key in USER_DATA_KEYS:
-        value = at.session_state[key] if key in at.session_state else None
+        value = at.session_state.get(key)
         assert not value or "alice" not in str(value).lower(), key
     assert "cv_text" not in at.session_state and "target_role" not in at.session_state  # Bob has no profile

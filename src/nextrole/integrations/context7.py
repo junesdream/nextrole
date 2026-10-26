@@ -11,7 +11,7 @@ import logging
 import re
 from collections.abc import Awaitable, Callable
 from time import perf_counter
-from typing import Literal, TypeVar
+from typing import Literal
 
 import httpx2
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -36,8 +36,6 @@ NOT_FOUND_TEXT = "No libraries found"  # resolve-library-id answers with a tool 
 _LIBRARY_ID = re.compile(r"Context7-compatible library ID:\s*(\S+)")
 _TITLE = re.compile(r"Title:\s*(.+)")
 _CODE_BLOCK = re.compile(r"```.*?(?:```|$)", re.DOTALL)  # also a block cut off at the end
-
-T = TypeVar("T")
 
 
 class LibraryChoice(BaseModel):
@@ -140,7 +138,7 @@ async def _call(tool: str, arguments: dict, timeout_s: float) -> str:
         return _text(await client.call_tool(tool, arguments))
 
 
-def _run(make: Callable[[], Awaitable[T]], timeout_s: float) -> T:
+def _run[T](make: Callable[[], Awaitable[T]], timeout_s: float) -> T:
     return asyncio.run(asyncio.wait_for(make(), timeout_s))
 
 
@@ -161,7 +159,7 @@ def find_resources(
     library_name = None
     try:
         library_name = skill_to_library(skill, run_config)
-    except Exception as e:  # LLM / API key errors
+    except Exception as e:  # noqa: BLE001 - LLM / API key errors: error status, never a crash
         proposal = ResourceProposal(
             skill=skill, status="error", error=f"Could not map the skill to a library ({type(e).__name__}): {e}"
         )
@@ -174,7 +172,7 @@ def find_resources(
                 libraries = _run(
                     lambda: _call(RESOLVE_TOOL, {"query": query, "libraryName": library_name}, timeout_s), timeout_s
                 )
-            except Exception as e:  # timeouts, connection/HTTP/tool errors: shown in the UI, plan unchanged
+            except Exception as e:  # noqa: BLE001 - timeouts, connection/HTTP/tool errors: shown in the UI, plan unchanged
                 proposal = ResourceProposal(
                     skill=skill, library_name=library_name, status="error", error=_error_message(e, timeout_s)
                 )
@@ -200,7 +198,7 @@ def fetch_snippet(candidate: LibraryCandidate, skill: str, timeout_s: float = 20
     arguments = {"libraryId": candidate.library_id, "query": f"Getting started with {candidate.title}"}
     try:
         docs = _run(lambda: _call(DOCS_TOOL, arguments, timeout_s), timeout_s)
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001 - any Context7 failure is shown in the UI, never a crash
         result = DocsSnippet(library_id=candidate.library_id, error=_error_message(e, timeout_s))
     else:
         result = DocsSnippet(library_id=candidate.library_id, snippet=plain_text(docs) or None)

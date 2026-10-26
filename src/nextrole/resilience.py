@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import Any, Literal, TypeVar
+from typing import Any, Literal
 
 import httpx
 import openai
@@ -23,8 +23,6 @@ import openai
 from nextrole import config
 from nextrole.monitoring import log_event, logger
 from nextrole.runtime import current_model
-
-T = TypeVar("T")
 
 SimulationKind = Literal["none", "tool_unavailable", "timeout", "llm_rate_limit"]
 SIMULATION_KINDS: tuple[SimulationKind, ...] = ("none", "tool_unavailable", "timeout", "llm_rate_limit")
@@ -62,7 +60,8 @@ class Simulation:
     tool: str | None = None  # for tool_unavailable / timeout
 
 
-_simulation: contextvars.ContextVar[Simulation] = contextvars.ContextVar("simulation", default=Simulation())
+# None = no simulation set in this context (same as Simulation())
+_simulation: contextvars.ContextVar[Simulation | None] = contextvars.ContextVar("simulation", default=None)
 
 
 def set_simulation(kind: SimulationKind = "none", tool: str | None = None) -> None:
@@ -71,7 +70,7 @@ def set_simulation(kind: SimulationKind = "none", tool: str | None = None) -> No
 
 
 def active_simulation() -> Simulation:
-    return _simulation.get() if config.DEV_MODE else Simulation()
+    return (_simulation.get() or Simulation()) if config.DEV_MODE else Simulation()
 
 
 def _simulate_tool(name: str) -> None:
@@ -127,7 +126,7 @@ def is_tool_error(result: Any) -> bool:
     return isinstance(result, dict) and result.get("status") == "error"
 
 
-def call_tool(name: str, fn: Callable[..., T], *args: Any, timeout_s: float | None = None, **kwargs: Any) -> T | dict:
+def call_tool[T](name: str, fn: Callable[..., T], *args: Any, timeout_s: float | None = None, **kwargs: Any) -> T | dict:
     """fn(*args, **kwargs) with a timeout; never raises. Returns the result or tool_error(...).
 
     fn runs in its own thread with a copy of the context (model, API key, callbacks, simulation).
@@ -140,7 +139,7 @@ def call_tool(name: str, fn: Callable[..., T], *args: Any, timeout_s: float | No
         try:
             _simulate_tool(name)
             outcome["value"] = fn(*args, **kwargs)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - any tool error becomes a structured error result
             outcome["error"] = e
 
     start = perf_counter()
@@ -167,7 +166,7 @@ def call_tool(name: str, fn: Callable[..., T], *args: Any, timeout_s: float | No
 
 # --- LLM calls ---
 
-def call_with_fallback(call: Callable[[str], T], step: str, model: str | None = None) -> T:
+def call_with_fallback[T](call: Callable[[str], T], step: str, model: str | None = None) -> T:
     """call(model_name) with one retry after a backoff, then once with config.FALLBACK_MODEL.
 
     Retryable errors (rate limit, timeout, connection, 5xx) are retried; other API errors go straight

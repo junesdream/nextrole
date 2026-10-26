@@ -13,6 +13,7 @@ from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
 from time import perf_counter
+from typing import ClassVar
 from unittest.mock import patch
 
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
@@ -61,7 +62,7 @@ def fake_llms(scripts: dict[str, Iterator[AIMessage]]) -> Callable[..., FakeChat
 class FakeStructuredLLM:
     """get_llm(model).with_structured_output(schema).invoke(...) -> fixed answer; records the model."""
 
-    used: list[str] = []
+    used: ClassVar[list[str]] = []
 
     def __init__(self, model: str | None = None) -> None:
         self.model = model or config.LLM_MODEL
@@ -158,8 +159,8 @@ def tool_unavailable_agent(events: Events) -> tuple[str, bool]:
     answer, calls, _ = run_turn(llm)
     result = calls[0]["result"] if calls else {}
     passed = bool(answer) and result.get("status") == "error" and result.get("retryable") is True
-    return f"turn finished; tool result status={result.get('status')}, retryable={result.get('retryable')}; " \
-           f"{events.summary()}", passed
+    return (f"turn finished; tool result status={result.get('status')}, retryable={result.get('retryable')}; "
+            f"{events.summary()}"), passed
 
 
 def tool_unavailable_analysis(events: Events) -> tuple[str, bool]:
@@ -277,7 +278,7 @@ def main() -> None:
             events.clear()
             try:
                 result, passed = run(events)
-            except Exception as e:  # a crash is exactly what must not happen
+            except Exception as e:  # noqa: BLE001 - a crash is exactly what must not happen
                 result, passed = f"crash: {type(e).__name__}: {e}", False
             finally:
                 set_simulation()

@@ -1,4 +1,5 @@
 """Skill gap & plan page: run the fixed analysis and show a learning plan."""
+import re
 import time
 from datetime import date
 from time import perf_counter
@@ -20,9 +21,12 @@ from nextrole.tools.learning_plan import (
     PlanStep,
     add_resource,
     create_learning_plan,
+    evidence_text,
     focus_key,
     focus_plan_skills,
+    overview_rows,
     selected_skills,
+    step_deliverables,
     unplanned_skills,
 )
 from nextrole.ui import require_profile
@@ -30,6 +34,8 @@ from nextrole.ui import require_profile
 NICE_TO_HAVE_TOP = 15
 PLAN_STEP = "create_learning_plan"
 STATUS_ICONS = {"done": "✅", "failed": "⚠️", "not run": "⏸️"}
+# Full plan in another language: "Translated name (ESCO name)"
+_ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
 MISSING_SELECT_KEY = "missing_select"
 
 
@@ -175,6 +181,29 @@ def focus_controls(analysis: AnalysisResult, plan: LearningPlan, selected: list[
             st.info("This update fails again with the same input. Please select other skills.")
 
 
+def not_planned(missing: list[str], plan: LearningPlan) -> list[str]:
+    """Missing skills without a step in a full plan (gap order). A step counts by its whole name or, when
+    translated, by the ESCO name in brackets (unplanned_skills only matches the exact name of a focused plan)."""
+    names = set()
+    for step in plan.steps:
+        names.add(step.skill.strip().casefold())
+        if match := _ESCO_IN_BRACKETS.search(step.skill):
+            names.add(match.group(1).strip().casefold())
+    return [s for s in missing if s.strip().casefold() not in names]
+
+
+def coverage_caption(missing: list[str], plan: LearningPlan) -> str | None:
+    """Full plan with fewer steps than missing skills: which ones are not planned. None if all are planned."""
+    left_out = not_planned(missing, plan)
+    if not left_out:
+        return None
+    return (
+        f"This plan covers {len(missing) - len(left_out)} of {len(missing)} missing skills "
+        f"(max. {MAX_FOCUS_SKILLS} steps). Not planned: {', '.join(left_out)}. "
+        "Select them in the Missing table to plan them."
+    )
+
+
 def votes_chart(votes: dict[str, int]) -> None:
     """Horizontal bars, largest first: which occupations the role search matched."""
     df = pd.DataFrame({"Occupation": list(votes), "Search hits": list(votes.values())})
@@ -310,14 +339,21 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan, stale: bool) -> N
     st.subheader("Learning plan")
     focus_controls(analysis, plan, selected, stale)
     st.write(plan.summary)
+    # Focused plans have their own captions (focus_controls)
+    caption = None if st.session_state.get("plan_focus") else coverage_caption(gap.missing, plan)
+    if caption:
+        st.caption(caption)
+    st.dataframe(pd.DataFrame(overview_rows(plan)), hide_index=True, width="stretch")
     for i, step in enumerate(plan.steps, 1):
         with st.container(border=True):
             unit = "week" if step.duration_weeks == 1 else "weeks"
             st.markdown(f"**{i}. {step.skill}** · {step.duration_weeks} {unit}")
             st.markdown(f"**Why:** {step.why}")
             st.markdown(f"**Action:** {step.action}")
-            if step.evidence_ad_ids:
-                st.caption("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids))
+            deliverables = step_deliverables(step)
+            if deliverables:
+                st.markdown("**Deliverables:**\n" + "\n".join(f"- {item}" for item in deliverables))
+            st.caption(f"Evidence: {evidence_text(step)}")
             step_resources(i, step)
     download_buttons(plan, analysis)
 

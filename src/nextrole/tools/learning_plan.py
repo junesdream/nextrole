@@ -4,7 +4,7 @@ import json
 import openai
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from nextrole.analysis import AnalysisResult
@@ -15,12 +15,22 @@ from nextrole.tools.cv_skills import invoke_structured
 MAX_OPTIONAL = 10  # only the most common nice-to-have skills go to the LLM
 MAX_FOCUS_SKILLS = 6  # a plan has at most 6 steps (see the prompts)
 STEP = "create_learning_plan"
+MAX_DELIVERABLES = 5  # the prompts ask for 2-5
+NO_EVIDENCE = "no supporting ad"
+
+
+def _require_deliverables(schema: dict) -> None:
+    # The LLM must fill deliverables; the default below is only for plans created before the field existed
+    schema.setdefault("required", []).append("deliverables")
 
 
 class PlanStep(BaseModel):
+    model_config = ConfigDict(json_schema_extra=_require_deliverables)
+
     skill: str
     why: str                    # link to the job ads
-    action: str                 # concrete task
+    action: str                 # one short sentence: the concrete task
+    deliverables: list[str] = Field(default_factory=list)  # 2-5 short items to show when done
     duration_weeks: int
     evidence_ad_ids: list[int]  # ad_ids from the analysis job hits
     # Learning resources the user accepted (Context7); not in the LLM schema
@@ -40,6 +50,21 @@ class LearningPlan(BaseModel):
 
     summary: str
     steps: list[PlanStep]
+
+
+def step_deliverables(step: PlanStep) -> list[str]:
+    """Deliverables of a step; [] for steps cached before the field existed (old class, no attribute)."""
+    return getattr(step, "deliverables", None) or []
+
+
+def evidence_text(step: PlanStep) -> str:
+    """Evidence of a step for the UI: "ad 918, ad 1020", or "no supporting ad"."""
+    return ", ".join(f"ad {a}" for a in step.evidence_ad_ids) or NO_EVIDENCE
+
+
+def overview_rows(plan: LearningPlan) -> list[dict]:
+    """One row per step for the overview table: Skill | Weeks | Evidence."""
+    return [{"Skill": s.skill, "Weeks": s.duration_weeks, "Evidence": evidence_text(s)} for s in plan.steps]
 
 
 def selected_skills(skills: list[str], rows: list[int]) -> list[str]:
@@ -136,6 +161,7 @@ def create_learning_plan(
     known = {h.ad_id for h in analysis.jobs.hits}
     for step in plan.steps:
         step.evidence_ad_ids = [i for i in step.evidence_ad_ids if i in known]
+        step.deliverables = [d.strip() for d in step.deliverables if d.strip()][:MAX_DELIVERABLES]
     if focus_skills:
         plan = keep_focus_steps(plan, data["missing_required"])
     return plan

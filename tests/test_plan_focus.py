@@ -1,26 +1,35 @@
 """Focus the learning plan on selected missing skills: selection -> plan input -> plan_cache (no API calls)."""
+import csv
+import io
 import json
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
+from pypdf import PdfReader
 from streamlit.testing.v1 import AppTest
 
 from nextrole import config
 from nextrole.analysis import AnalysisResult
+from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.tools import learning_plan
 from nextrole.tools.cv_skills import ExtractedSkills
 from nextrole.tools.esco_mapping import EscoMapping
 from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.learning_plan import (
+    MAX_DELIVERABLES,
     MAX_FOCUS_SKILLS,
     MAX_OPTIONAL,
+    NO_EVIDENCE,
     LearningPlan,
     PlanStep,
     create_learning_plan,
     focus_key,
     focus_plan_skills,
+    overview_rows,
     plan_input,
     selected_skills,
+    step_deliverables,
     unplanned_skills,
 )
 from nextrole.tools.occupation import OccupationRequirements
@@ -316,3 +325,172 @@ def test_page_says_only_six_skills_are_planned(page):
     ) in [c.value for c in page.caption]
     select(page, [0, 1])
     assert not any("are planned" in c.value for c in page.caption)
+
+
+# --- Structured steps: deliverables, overview table, exports ---
+
+DELIVERABLES = ["GitHub repo with README", "deployed demo page"]
+
+
+def structured_plan() -> LearningPlan:
+    return LearningPlan(summary="Two steps.", steps=[
+        PlanStep(skill="javascript", why="ad 918", action="Build a to-do app.", deliverables=DELIVERABLES,
+                 duration_weeks=3, evidence_ad_ids=[918, 1020]),
+        PlanStep(skill="git", why="Web teams work with Git every day.", action="Use Git daily.", duration_weeks=1,
+                 evidence_ad_ids=[]),
+    ])
+
+
+class OldPlanStep(BaseModel):
+    """PlanStep as cached before deliverables existed: after a code reload, plan_cache still holds
+    instances of the old classes (no deliverables attribute at all)."""
+
+    skill: str
+    why: str
+    action: str
+    duration_weeks: int
+    evidence_ad_ids: list[int]
+    resources: list[dict] = []
+
+
+class OldLearningPlan(BaseModel):
+    summary: str
+    steps: list[OldPlanStep]
+
+
+def old_plan() -> OldLearningPlan:
+    step = OldPlanStep(skill="css", why="ad 883", action="Style a page.", duration_weeks=2, evidence_ad_ids=[883])
+    return OldLearningPlan(summary="Old plan.", steps=[step])
+
+
+def test_deliverables_default_to_an_empty_list():
+    step = PlanStep.model_validate(
+        {"skill": "css", "why": "ad 883", "action": "Style a page.", "duration_weeks": 2, "evidence_ad_ids": []}
+    )
+    assert step.deliverables == []
+
+
+def test_llm_schema_requires_deliverables():
+    schema = PlanStep.model_json_schema()
+    assert "deliverables" in schema["required"]
+    assert "resources" not in schema["properties"]  # still not for the LLM
+
+
+def test_old_cached_step_has_no_deliverables():
+    assert step_deliverables(old_plan().steps[0]) == []
+    assert step_deliverables(structured_plan().steps[0]) == DELIVERABLES
+
+
+def test_deliverables_are_trimmed(monkeypatch):
+    items = ["  repo  ", "", "   ", *[f"item {i}" for i in range(6)]]
+
+    def invoke_structured(schema, messages, run_config, step):
+        return LearningPlan(summary="s", steps=[PlanStep(
+            skill="css", why="w", action="a", deliverables=items, duration_weeks=1, evidence_ad_ids=[])])
+
+    monkeypatch.setattr(learning_plan, "invoke_structured", invoke_structured)
+    plan = create_learning_plan(make_analysis(), "English")
+    assert plan.steps[0].deliverables == ["repo", "item 0", "item 1", "item 2", "item 3"]
+    assert len(plan.steps[0].deliverables) == MAX_DELIVERABLES
+
+
+def test_prompts_ask_for_deliverables_not_numbered_actions(answer):
+    calls = answer(["css"])
+    create_learning_plan(make_analysis(), "English")
+    create_learning_plan(make_analysis(), "English", focus_skills=("css",))
+    for messages in calls:
+        system = messages[0].content
+        assert "deliverables: 2-5 short items" in system and "ONE short sentence" in system
+
+
+def test_overview_rows():
+    assert overview_rows(structured_plan()) == [
+        {"Skill": "javascript", "Weeks": 3, "Evidence": "ad 918, ad 1020"},
+        {"Skill": "git", "Weeks": 1, "Evidence": NO_EVIDENCE},
+    ]
+    assert NO_EVIDENCE == "no supporting ad"
+
+
+def test_json_export_contains_deliverables():
+    data = json.loads(plan_to_json(structured_plan(), make_analysis()))
+    assert data["steps"][0]["deliverables"] == DELIVERABLES
+    assert data["steps"][1]["deliverables"] == []
+
+
+def test_csv_export_contains_deliverables():
+    rows = list(csv.DictReader(io.StringIO(plan_to_csv(structured_plan(), ROLE))))
+    assert rows[0]["deliverables"] == "GitHub repo with README;deployed demo page"
+    assert rows[1]["deliverables"] == ""
+
+
+def test_pdf_export_contains_deliverables():
+    reader = PdfReader(io.BytesIO(plan_to_pdf(structured_plan(), make_analysis())))
+    text = "\n".join(page.extract_text() for page in reader.pages)
+    assert "Deliverables:" in text
+    assert "- GitHub repo with README" in text and "- deployed demo page" in text
+
+
+def test_exports_of_an_old_cached_plan_do_not_crash():
+    plan, analysis = old_plan(), make_analysis()
+    assert json.loads(plan_to_json(plan, analysis))["steps"][0]["deliverables"] == []
+    assert next(iter(csv.DictReader(io.StringIO(plan_to_csv(plan, ROLE)))))["deliverables"] == ""
+    assert plan_to_pdf(plan, analysis).startswith(b"%PDF")
+
+
+def test_page_shows_overview_and_deliverables(page):
+    page.session_state["learning_plan"] = structured_plan()
+    page.run()
+    assert not page.exception, page.exception
+    overview = next(df.value for df in page.dataframe if list(df.value.columns) == ["Skill", "Weeks", "Evidence"])
+    assert overview.to_dict("records") == overview_rows(structured_plan())
+    markdown = [m.value for m in page.markdown]
+    assert "**Deliverables:**\n- GitHub repo with README\n- deployed demo page" in markdown
+    captions = [c.value for c in page.caption]
+    assert "Evidence: ad 918, ad 1020" in captions and f"Evidence: {NO_EVIDENCE}" in captions
+
+
+def test_page_shows_an_old_cached_plan(page):
+    page.session_state["learning_plan"] = old_plan()
+    page.run()
+    assert not page.exception, page.exception
+    assert not any(m.value.startswith("**Deliverables:**") for m in page.markdown)
+
+
+# --- Full plan: "N of M missing skills" caption ---
+
+def coverage_captions(at: AppTest) -> list[str]:
+    return [c.value for c in at.caption if c.value.startswith("This plan covers")]
+
+
+def show_plan(at: AppTest, plan: LearningPlan, focus: tuple[str, ...] = ()) -> None:
+    at.session_state["learning_plan"] = plan
+    at.session_state["plan_focus"] = focus
+    at.run()
+    assert not at.exception, at.exception
+
+
+def test_full_plan_names_the_skills_it_does_not_cover(page):
+    show_plan(page, fake_plan(["html", "javascript"]))
+    assert coverage_captions(page) == [
+        ("This plan covers 2 of 4 missing skills (max. 6 steps). Not planned: css, git. "
+        "Select them in the Missing table to plan them.")
+    ]
+
+
+def test_translated_step_names_count_as_planned(page):
+    # Full plan in another language: "Translated name (ESCO name)"
+    show_plan(page, fake_plan(["JavaScript (javascript)", "HTML (html)", "Feuilles de style (CSS)"]))
+    assert coverage_captions(page) == [
+        ("This plan covers 3 of 4 missing skills (max. 6 steps). Not planned: git. "
+        "Select them in the Missing table to plan them.")
+    ]
+
+
+def test_no_coverage_caption_when_every_missing_skill_is_planned(page):
+    show_plan(page, fake_plan(["git", *MISSING, "nice to have skill"]))
+    assert coverage_captions(page) == []
+
+
+def test_no_coverage_caption_for_a_focused_plan(page):
+    show_plan(page, fake_plan(["css"]), focus=("css",))
+    assert coverage_captions(page) == []

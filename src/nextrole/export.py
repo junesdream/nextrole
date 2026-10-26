@@ -8,7 +8,7 @@ from fpdf import FPDF
 
 from nextrole import config
 from nextrole.analysis import AnalysisResult
-from nextrole.tools.learning_plan import LearningPlan
+from nextrole.tools.learning_plan import LearningPlan, step_deliverables
 
 ROLE_NAMES = {"user": "You", "assistant": "NextRole"}
 
@@ -42,6 +42,8 @@ def plan_to_json(plan: LearningPlan, analysis: AnalysisResult) -> str:
         "occupation": analysis.occupation.occupation,
         **plan.model_dump(),
     }
+    for step, dumped in zip(plan.steps, data["steps"]):
+        dumped["deliverables"] = step_deliverables(step)  # also for plans cached before the field existed
     return json.dumps(data, ensure_ascii=False, indent=2)
 
 
@@ -50,7 +52,8 @@ def plan_to_csv(plan: LearningPlan, target_role: str) -> str:
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(
-        ["date", "target_role", "step", "skill", "why", "action", "duration_weeks", "evidence_ad_ids", "resources"]
+        ["date", "target_role", "step", "skill", "why", "action", "deliverables", "duration_weeks", "evidence_ad_ids",
+         "resources"]
     )
     for i, step in enumerate(plan.steps, 1):
         writer.writerow([
@@ -60,6 +63,7 @@ def plan_to_csv(plan: LearningPlan, target_role: str) -> str:
             step.skill,
             step.why,
             step.action,
+            ";".join(step_deliverables(step)),
             step.duration_weeks,
             ";".join(str(a) for a in step.evidence_ad_ids),
             ";".join(f"{r['title']} <{r['url']}>" for r in step.resources),
@@ -105,6 +109,11 @@ def plan_to_pdf(plan: LearningPlan, analysis: AnalysisResult) -> bytes:
         paragraph(f"{i}. {step.skill} ({step.duration_weeks} {unit})", "B")
         paragraph(f"Why: {step.why}")
         paragraph(f"Action: {step.action}")
+        deliverables = step_deliverables(step)
+        if deliverables:
+            paragraph("Deliverables:")
+            for item in deliverables:
+                paragraph(f"- {item}")
         if step.evidence_ad_ids:
             paragraph("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids), "I")
         for r in step.resources:

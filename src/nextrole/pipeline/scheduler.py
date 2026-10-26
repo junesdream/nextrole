@@ -164,7 +164,7 @@ def run_job(
     previous = last_run_time(load_history(history_path))
     try:
         result = live_update.run(on_progress=on_progress)
-    except Exception as e:  # run() records its own errors; this is a last safety net
+    except Exception as e:  # noqa: BLE001 - run() records its own errors; this is a last safety net
         result = RunResult(started=now_iso(), finished=now_iso(), errors=[f"{type(e).__name__}: {e}"])
 
     digest: list[DigestItem] = []
@@ -173,7 +173,7 @@ def run_job(
         try:
             # Ads first seen after the previous run started; first run: all ads
             digest = build_digest(role, int(previous.timestamp()) if previous else 0)
-        except Exception as e:
+        except Exception as e:  # noqa: BLE001 - a failed digest is recorded; the run is still saved
             result.errors.append(f"Digest: {type(e).__name__}: {e}")
 
     status = "ok" if not result.errors else ("partial" if result.fetched else "error")

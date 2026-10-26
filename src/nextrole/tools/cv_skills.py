@@ -1,6 +1,4 @@
 """Tool: extract skills from a CV with an LLM (structured output)."""
-from typing import TypeVar
-
 import openai
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -12,8 +10,6 @@ from nextrole.monitoring import with_step
 from nextrole.prompts import EXTRACT_SKILLS_SYSTEM
 from nextrole.resilience import call_with_fallback
 from nextrole.runtime import current_model, get_api_key
-
-T = TypeVar("T", bound=BaseModel)
 
 
 class ExtractedSkills(BaseModel):
@@ -37,7 +33,7 @@ def get_llm(model: str | None = None) -> ChatOpenAI:
     )
 
 
-def invoke_structured(schema: type[T], messages: list, run_config: RunnableConfig | None, step: str) -> T:
+def invoke_structured[T: BaseModel](schema: type[T], messages: list, run_config: RunnableConfig | None, step: str) -> T:
     """Structured LLM call with one retry and the fallback model (resilience.call_with_fallback)."""
     return call_with_fallback(
         lambda model: get_llm(model).with_structured_output(schema).invoke(

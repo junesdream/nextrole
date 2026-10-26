@@ -282,3 +282,19 @@ French translations in skill names. A deterministic filter after the LLM
 call fixed both. Steps without a supporting ad are shown honestly
 ("no evidence in the retrieved ads") instead of inventing a source.
 CV skill extraction is not fully deterministic between two analyses.
+
+## Step 39: Clean ruff check for the whole repo
+
+**What:** Fixed the 20 remaining ruff errors in older files (type
+parameters, ClassVar/frozenset, ContextVar default None, loop variable
+binding in a test lambda, small style fixes). The broad `except Exception`
+blocks stay and are marked with `# noqa: BLE001` plus the reason.
+
+**Why:** `uvx ruff check .` should pass for the whole repo before the review.
+
+**Alternative:** Narrow every broad except to specific exception types
+(risk: an unexpected error would crash the app again).
+
+**Learned:** Broad excepts are intentional for resilience (Oleg 11: the
+app must never crash); a documented noqa makes that decision visible.
+B023 showed a test lambda that could silently use the wrong loop value.

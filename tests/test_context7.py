@@ -3,6 +3,7 @@ import asyncio
 import csv
 import io
 import json
+from typing import Self
 
 import pytest
 
@@ -76,7 +77,7 @@ class FakeClient:
     def __call__(self, *args, **kwargs) -> "FakeClient":
         return self
 
-    async def __aenter__(self) -> "FakeClient":
+    async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *exc) -> None:
@@ -138,7 +139,7 @@ def test_skill_to_library_maps_none_to_none(monkeypatch):
 
     for answer, expected in [("HTML", "HTML"), ("none", None), (" None ", None), ('"Java"', "Java")]:
         # LLM calls go through cv_skills.invoke_structured -> get_llm(model)
-        monkeypatch.setattr(cv_skills, "get_llm", lambda model=None: FakeLLM(answer))
+        monkeypatch.setattr(cv_skills, "get_llm", lambda model=None, answer=answer: FakeLLM(answer))
         assert skill_to_library("some skill") == expected
 
 

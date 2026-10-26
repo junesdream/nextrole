@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from datetime import datetime
 from html.parser import HTMLParser
+from typing import ClassVar
 
 import httpx
 from pydantic import BaseModel
@@ -113,8 +114,10 @@ def is_it_job(job: dict) -> bool:
 
 
 class _TextExtractor(HTMLParser):
-    BLOCK_TAGS = {"p", "br", "li", "ul", "ol", "div", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
-    SKIP_TAGS = {"script", "style"}
+    BLOCK_TAGS: ClassVar[frozenset[str]] = frozenset(
+        {"p", "br", "li", "ul", "ol", "div", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
+    )
+    SKIP_TAGS: ClassVar[frozenset[str]] = frozenset({"script", "style"})
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)  # &amp; -> &
@@ -268,7 +271,7 @@ def run(
                 first_seen,
             )
             result.new, result.updated, result.unchanged, result.new_ids = len(new), len(updated), len(unchanged), new
-    except Exception as e:  # embedding API, Chroma, unexpected API format: recorded, not raised
+    except Exception as e:  # noqa: BLE001 - embedding API, Chroma, unexpected API format: recorded, not raised
         result.errors.append(f"{type(e).__name__}: {e}")
     result.finished = now_iso()
     if on_progress:

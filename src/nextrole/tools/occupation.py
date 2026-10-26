@@ -45,6 +45,16 @@ def get_occupation_requirements(role: str) -> OccupationRequirements:
     label, score, votes = majority_vote([doc.metadata["esco_label"] for doc, _ in results])
     doc = next(doc for doc, _ in results if doc.metadata["esco_label"] == label)
 
+    # b) - e) from all ads of that occupation
+    requirements = requirements_for_occupation(label, role, dict(votes))
+    return requirements.model_copy(update={"esco_id": int(doc.metadata["esco_id"]), "match_score": float(score)})
+
+
+def requirements_for_occupation(label: str, query: str, votes: dict[str, int]) -> OccupationRequirements:
+    """Required / optional skills of a known occupation from all its JobSet ads (no search, no API call).
+
+    Also used for an occupation the user clicked in the votes chart; match_score = its share of the votes.
+    """
     # b) all ads of that occupation
     df = pd.read_csv(config.JOBSET_CSV)
     ads = df[df["esco_label"] == label]
@@ -57,15 +67,16 @@ def get_occupation_requirements(role: str) -> OccupationRequirements:
     ranked = sorted(shares, key=shares.get, reverse=True)
 
     # e) split by threshold
+    total = sum(votes.values())
     return OccupationRequirements(
-        query=role,
+        query=query,
         occupation=label,
-        esco_id=int(doc.metadata["esco_id"]),
-        match_score=float(score),
+        esco_id=int(next(iter(ads["esco_id"]))),
+        match_score=votes.get(label, 0) / total if total else 0.0,
         ad_count=len(ads),
         required=[s for s in ranked if shares[s] >= config.REQUIRED_SKILL_SHARE],
         optional=[s for s in ranked if shares[s] < config.REQUIRED_SKILL_SHARE],
-        votes=dict(votes),
+        votes=votes,
     )
 
 

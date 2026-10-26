@@ -9,7 +9,12 @@ import pandas as pd
 import streamlit as st
 
 from nextrole import config
-from nextrole.analysis import AnalysisProgress, AnalysisResult, run_analysis_steps
+from nextrole.analysis import (
+    AnalysisProgress,
+    AnalysisResult,
+    compare_occupation,
+    run_analysis_steps,
+)
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.integrations.context7 import fetch_snippet, find_resources
 from nextrole.limits import check_request
@@ -37,6 +42,8 @@ STATUS_ICONS = {"done": "✅", "failed": "⚠️", "not run": "⏸️"}
 # Full plan in another language: "Translated name (ESCO name)"
 _ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
 MISSING_SELECT_KEY = "missing_select"
+VOTES_SELECT_KEY = "votes_select"  # + version: a new key clears the chart selection
+VOTES_PARAM = "occupation"  # name of the Altair point selection
 
 
 def skill_table(title: str, skills: list[str], top: int | None = None) -> None:
@@ -77,20 +84,27 @@ def get_analysis(cv_text: str, target_role: str, status) -> AnalysisProgress:
     return cache[key]
 
 
-def plan_key(cv_text: str, target_role: str, language: str, focus: tuple[str, ...] = ()) -> tuple:
-    """plan_cache key; focus = sorted selected skills, () = full plan."""
-    return (cv_text, target_role, language, focus)
+def plan_key(
+    cv_text: str, target_role: str, language: str, focus: tuple[str, ...] = (), compared: str | None = None
+) -> tuple:
+    """plan_cache key; focus = sorted selected skills, () = full plan.
+
+    compared = occupation selected in the votes chart (None = the matched occupation, key without it).
+    """
+    key = (cv_text, target_role, language, focus)
+    return (*key, compared) if compared else key
 
 
 def get_plan(
-    analysis: AnalysisResult, cv_text: str, language: str, status, focus: tuple[str, ...] = ()
+    analysis: AnalysisResult, cv_text: str, language: str, status, focus: tuple[str, ...] = (),
+    compared: str | None = None,
 ) -> LearningPlan | dict:
-    """Create the learning plan once per (cv_text, target_role, language, focus).
+    """Create the learning plan once per (cv_text, target_role, language, focus, compared occupation).
 
     Returns the plan, or the error result of resilience.call_tool (not cached, so a retry runs it again).
     """
     cache = st.session_state.setdefault("plan_cache", {})
-    key = plan_key(cv_text, analysis.target_role, language, focus)
+    key = plan_key(cv_text, analysis.target_role, language, focus, compared)
     if key in cache:
         st.write(f"✅ {PLAN_STEP} (saved)")
         return cache[key]
@@ -132,24 +146,60 @@ def request_retry() -> None:
     st.session_state["retry_analysis"] = True
 
 
-def request_plan(focus: tuple[str, ...]) -> None:
-    # Button callback: the next script run creates (or loads) the plan for these skills; () = full plan
-    st.session_state["plan_request"] = focus
+def request_plan(focus: tuple[str, ...], compared: str | None = None) -> None:
+    # Button callback: the next script run creates (or loads) the plan for these skills; () = full plan.
+    # compared: the skills are from the gap of this occupation (votes chart), None = matched occupation
+    st.session_state["plan_request"] = (focus, compared)
 
 
-def missing_table(missing: list[str]) -> list[str]:
-    """The "Missing" table with row selection. Returns the selected skills."""
+def back_to_matched() -> None:
+    # Button callback: a new chart key = no selected bar -> the matched occupation's gap is shown again
+    st.session_state["votes_chart_version"] = st.session_state.get("votes_chart_version", 0) + 1
+
+
+def missing_table(missing: list[str], compared: str | None) -> list[str]:
+    """The "Missing" table with row selection. Returns the selected skills.
+
+    One selection per shown occupation: row numbers of one gap would pick other skills in another.
+    """
     st.markdown(f"**Missing** ({len(missing)})")
     st.caption("Select skills to focus your plan on")
     event = st.dataframe(
         pd.DataFrame({"Skill": missing}), hide_index=True, width="stretch",
-        on_select="rerun", selection_mode="multi-row", key=MISSING_SELECT_KEY,
+        on_select="rerun", selection_mode="multi-row",
+        key=f"{MISSING_SELECT_KEY}:{compared}" if compared else MISSING_SELECT_KEY,
     )
     return selected_skills(missing, event.selection.rows)
 
 
-def focus_controls(analysis: AnalysisResult, plan: LearningPlan, selected: list[str], stale: bool) -> None:
-    """Buttons to focus the plan on the selected skills or go back to the full plan, and a failed update."""
+def compared_analysis(analysis: AnalysisResult, occupation: str) -> AnalysisResult | None:
+    """Gap for an occupation clicked in the votes chart; once per occupation (session cache). None on error."""
+    cache = st.session_state.setdefault("occupation_cache", {})
+    if occupation not in cache:
+        try:
+            cache[occupation] = compare_occupation(analysis, occupation)
+        except (ValueError, OSError) as e:
+            log_event("error", step="compare_occupation", error=type(e).__name__)
+            st.warning(f"Could not load the skills of {occupation}: {e}")
+            return None
+    return cache[occupation]
+
+
+def plan_analysis(analysis: AnalysisResult) -> AnalysisResult:
+    """The analysis the shown plan was made for: matched occupation, or one selected in the votes chart."""
+    occupation = st.session_state.get("plan_occupation")
+    if not occupation or occupation == analysis.occupation.occupation:
+        return analysis
+    return st.session_state.get("occupation_cache", {}).get(occupation, analysis)
+
+
+def focus_controls(
+    analysis: AnalysisResult, plan: LearningPlan, selected: list[str], stale: bool, compared: str | None
+) -> None:
+    """Buttons to focus the plan on the selected skills or go back to the full plan, and a failed update.
+
+    analysis: the one the plan was made for; selected and compared: the gap shown above.
+    """
     focus = st.session_state.get("plan_focus", ())
     if focus:
         planned = focus_plan_skills(analysis, focus)
@@ -166,17 +216,17 @@ def focus_controls(analysis: AnalysisResult, plan: LearningPlan, selected: list[
         )
     cols = st.columns(2)
     cols[0].button(
-        "Update plan for selected skills", on_click=request_plan, args=(focus_key(selected),),
+        "Update plan for selected skills", on_click=request_plan, args=(focus_key(selected), compared),
         disabled=not selected or stale, icon="🎯",
         help="Run 'Analyze my profile' first: your profile, language or model changed." if stale else None,
     )
     cols[1].button("Reset to full plan", on_click=request_plan, args=((),), disabled=not focus or stale)
 
-    error, failed_focus = st.session_state.get("plan_error"), st.session_state.get("plan_error_focus")
-    if error and failed_focus is not None:
+    error, failed = st.session_state.get("plan_error"), st.session_state.get("plan_error_request")
+    if error and failed is not None:
         st.warning(f"The plan could not be updated ({error['reason']}). The plan below is unchanged.")
         if error["retryable"]:
-            st.button("Retry plan update", on_click=request_plan, args=(failed_focus,), icon="🔁")
+            st.button("Retry plan update", on_click=request_plan, args=failed, icon="🔁")
         else:
             st.info("This update fails again with the same input. Please select other skills.")
 
@@ -204,19 +254,30 @@ def coverage_caption(missing: list[str], plan: LearningPlan) -> str | None:
     )
 
 
-def votes_chart(votes: dict[str, int]) -> None:
-    """Horizontal bars, largest first: which occupations the role search matched."""
+def votes_chart(votes: dict[str, int]) -> str | None:
+    """Horizontal bars, largest first: which occupations the role search matched. Returns the clicked occupation."""
     df = pd.DataFrame({"Occupation": list(votes), "Search hits": list(votes.values())})
+    pick = alt.selection_point(name=VOTES_PARAM, fields=["Occupation"])
     chart = (
         alt.Chart(df)
-        .mark_bar(cornerRadiusEnd=4)
+        .mark_bar(cornerRadiusEnd=4, cursor="pointer")
         .encode(
             x=alt.X("Search hits:Q", axis=alt.Axis(tickMinStep=1)),
             y=alt.Y("Occupation:N", sort="-x", title=None),
+            # No click yet: all bars full; after a click the other bars fade
+            opacity=alt.condition(pick, alt.value(1.0), alt.value(0.4)),
             tooltip=["Occupation", "Search hits"],
         )
+        .add_params(pick)
     )
-    st.altair_chart(chart, width="stretch")
+    key = f"{VOTES_SELECT_KEY}_{st.session_state.get('votes_chart_version', 0)}"
+    event = st.altair_chart(chart, width="stretch", on_select="rerun", key=key)
+    # Dict access: the app returns an attribute dict, AppTest (state set via session_state) a plain dict
+    selection = (event or {}).get("selection") or {}
+    points = selection.get(VOTES_PARAM) if isinstance(selection, dict) else None
+    if not isinstance(points, list):  # {} or missing when nothing is selected
+        return None
+    return next((p.get("Occupation") for p in points if isinstance(p, dict) and p.get("Occupation")), None)
 
 
 def download_buttons(plan: LearningPlan, analysis: AnalysisResult) -> None:
@@ -300,27 +361,41 @@ def step_resources(i: int, step: PlanStep) -> None:
 
 
 def show_results(analysis: AnalysisResult, plan: LearningPlan, stale: bool) -> None:
-    occ = analysis.occupation
-    gap = analysis.gap
-    st.subheader(f"Matched occupation: {occ.occupation}")
-    st.caption(f"Based on {occ.ad_count} job ads for the role '{analysis.target_role}'.")
+    matched = analysis.occupation
+    st.subheader(f"Matched occupation: {matched.occupation}")
+    st.caption(f"Based on {matched.ad_count} job ads for the role '{analysis.target_role}'.")
+    if matched.match_score < 0.5:
+        st.warning("The occupation match is uncertain. Try a more specific target role.")
 
+    # The chart comes first: a clicked bar decides which gap the metrics and tables below show
+    st.markdown("**Occupation votes** (search hits per occupation)")
+    st.caption("Click a bar to compare your skills with another occupation")
+    clicked = votes_chart(matched.votes)
+    shown = analysis
+    if clicked and clicked != matched.occupation:
+        shown = compared_analysis(analysis, clicked) or analysis
+    compared = shown.occupation.occupation if shown is not analysis else None
+    if compared:
+        st.subheader(f"Compared with: {compared} (selected)")
+        st.caption(
+            f"Based on {shown.occupation.ad_count} job ads for this occupation. Skills the coverage check "
+            "counted for the matched occupation still count; no LLM call."
+        )
+        st.button("Back to matched occupation", on_click=back_to_matched, icon="↩️")
+
+    gap = shown.gap
     cols = st.columns(4)
-    cols[0].metric("Match score", f"{occ.match_score:.0%}")
+    cols[0].metric("Match score", f"{shown.occupation.match_score:.0%}",
+                   help="Share of the search hits for your target role.")
     cols[1].metric("Skills you have", len(gap.have))
     cols[2].metric("Missing (required)", len(gap.missing))
     cols[3].metric("Missing (nice to have)", len(gap.optional_missing))
-    if occ.match_score < 0.5:
-        st.warning("The occupation match is uncertain. Try a more specific target role.")
-
-    st.markdown("**Occupation votes** (search hits per occupation)")
-    votes_chart(occ.votes)
 
     cols = st.columns(3)
     with cols[0]:
         skill_table("Have", gap.have)
     with cols[1]:
-        selected = missing_table(gap.missing)
+        selected = missing_table(gap.missing, compared)
     with cols[2]:
         skill_table("Nice to have", gap.optional_missing, top=NICE_TO_HAVE_TOP)
 
@@ -337,10 +412,15 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan, stale: bool) -> N
             st.write("No skills were counted as covered.")
 
     st.subheader("Learning plan")
-    focus_controls(analysis, plan, selected, stale)
+    # A click in the chart never changes the plan: it stays for the occupation it was made for
+    made_for = plan_analysis(analysis)
+    st.caption(f"Plan for: {made_for.occupation.occupation}" + (
+        " (matched occupation)" if made_for is analysis else " (selected in the chart)"
+    ))
+    focus_controls(made_for, plan, selected, stale, compared)
     st.write(plan.summary)
-    # Focused plans have their own captions (focus_controls)
-    caption = None if st.session_state.get("plan_focus") else coverage_caption(gap.missing, plan)
+    # Focused plans have their own captions (focus_controls); a full plan is for the matched occupation
+    caption = None if st.session_state.get("plan_focus") else coverage_caption(made_for.gap.missing, plan)
     if caption:
         st.caption(caption)
     st.dataframe(pd.DataFrame(overview_rows(plan)), hide_index=True, width="stretch")
@@ -355,7 +435,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan, stale: bool) -> N
                 st.markdown("**Deliverables:**\n" + "\n".join(f"- {item}" for item in deliverables))
             st.caption(f"Evidence: {evidence_text(step)}")
             step_resources(i, step)
-    download_buttons(plan, analysis)
+    download_buttons(plan, made_for)
 
     with st.expander(f"Sources ({len(analysis.jobs.hits)} job ads)"):
         for h in analysis.jobs.hits:
@@ -385,21 +465,26 @@ def needs_llm() -> bool:
     )
 
 
-def update_plan(focus: tuple[str, ...]) -> None:
-    """Plan of the shown analysis for the focus skills (() = full plan); the same focus is loaded from the cache."""
+def update_plan(focus: tuple[str, ...], compared: str | None = None) -> None:
+    """Plan for the focus skills (() = full plan) of the matched occupation, or of the occupation compared in
+    the votes chart; the same request is loaded from the cache."""
     analysis = st.session_state["analysis"]
+    if compared:
+        analysis = st.session_state.get("occupation_cache", {}).get(compared, analysis)
+        compared = analysis.occupation.occupation if analysis is not st.session_state["analysis"] else None
     cv_text, _, language, _ = st.session_state["analysis_profile"]
-    if plan_key(cv_text, analysis.target_role, language, focus) not in st.session_state.get("plan_cache", {}):
+    key = plan_key(cv_text, analysis.target_role, language, focus, compared)
+    if key not in st.session_state.get("plan_cache", {}):
         ok, reason = check_request(
             st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time()
         )
         if not ok:
             st.warning(reason)
             return
-    if st.session_state.get("plan_error_focus") == focus:
+    if st.session_state.get("plan_error_request") == (focus, compared):
         log_event("retry", step=PLAN_STEP, trigger="user", from_step=PLAN_STEP)
     with st.status("Updating learning plan...", expanded=True) as status:
-        plan = get_plan(analysis, cv_text, language, status, focus)
+        plan = get_plan(analysis, cv_text, language, status, focus, compared)
         failed = is_tool_error(plan)
         status.update(
             label="Plan update failed" if failed else "Done", state="error" if failed else "complete", expanded=False
@@ -407,12 +492,13 @@ def update_plan(focus: tuple[str, ...]) -> None:
     if failed:
         # Not cached and the old plan stays: "Retry plan update" requests the same focus again
         st.session_state["plan_error"] = plan
-        st.session_state["plan_error_focus"] = focus
+        st.session_state["plan_error_request"] = (focus, compared)
         return
     st.session_state["learning_plan"] = plan
     st.session_state["plan_focus"] = focus
+    st.session_state["plan_occupation"] = analysis.occupation.occupation
     st.session_state["plan_error"] = None
-    st.session_state["plan_error_focus"] = None
+    st.session_state["plan_error_request"] = None
 
 
 limit_ok, limit_reason = True, None
@@ -432,7 +518,7 @@ elif run_now:
                   from_step=failed.error.step if failed and failed.error else PLAN_STEP)
     st.session_state["analysis_run"] = profile_key  # last profile we tried (for the step list below)
     st.session_state["plan_error"] = None
-    st.session_state["plan_error_focus"] = None
+    st.session_state["plan_error_request"] = None
     try:
         with st.status("Analyzing...", expanded=True) as status:
             cv_text = st.session_state["cv_text"]
@@ -453,9 +539,14 @@ elif run_now:
             # Result shown on reruns (e.g. opening an expander) without clicking again
             st.session_state["analysis"] = progress.result()
             st.session_state["learning_plan"] = plan
-            # A new analysis starts with the full plan; old row numbers would select other skills
+            # A new analysis starts with the full plan of the matched occupation, no selected bar or rows
+            # (old row numbers would select other skills) and no gaps of other occupations
             st.session_state["plan_focus"] = ()
-            st.session_state.pop(MISSING_SELECT_KEY, None)
+            st.session_state["plan_occupation"] = progress.occupation.occupation
+            for key in [k for k in st.session_state if str(k).startswith(MISSING_SELECT_KEY)]:
+                del st.session_state[key]
+            st.session_state.pop("occupation_cache", None)
+            back_to_matched()
             st.session_state["analysis_profile"] = profile_key
         elif is_tool_error(plan):
             st.session_state["plan_error"] = plan
@@ -463,7 +554,7 @@ elif run_now:
 # Focus or reset button clicked (callback): update the shown plan before the page is drawn
 plan_request = st.session_state.pop("plan_request", None)
 if plan_request is not None and not run_now and "analysis" in st.session_state:
-    update_plan(plan_request)
+    update_plan(*plan_request)
 
 # Last run for this profile incomplete: step list + retry instead of (old or partial) results
 progress = (

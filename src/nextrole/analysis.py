@@ -15,6 +15,7 @@ from nextrole.tools.job_search import JobSearchResult, search_job_postings
 from nextrole.tools.occupation import (
     OccupationRequirements,
     get_occupation_requirements,
+    requirements_for_occupation,
 )
 from nextrole.tools.skill_coverage import SkillCoverage, check_skill_coverage
 from nextrole.tools.skill_gap import SkillGap, compute_skill_gap
@@ -88,6 +89,20 @@ ANALYSIS_STEPS = [
     "search_job_postings",
 ]
 StepStatus = Literal["done", "failed", "not run"]
+
+
+def compare_occupation(result: AnalysisResult, occupation: str) -> AnalysisResult:
+    """The analysis as if `occupation` had matched: its requirements and the skill gap against them.
+
+    No LLM call: the user skills are the ESCO-mapped CV skills plus the skills the coverage check counted
+    for the matched occupation (coverage is not checked again for the other occupation's skills).
+    Job ads: only the analysis hits of that occupation (the search was for the matched one, so usually none).
+    """
+    requirements = requirements_for_occupation(occupation, result.target_role, result.occupation.votes)
+    user_skills = normalized_skills(result.mapping) + [c.required_skill for c in result.coverage.covered]
+    gap = compute_skill_gap(user_skills, requirements.required, requirements.optional)
+    jobs = result.jobs.model_copy(update={"hits": [h for h in result.jobs.hits if h.esco_label == occupation]})
+    return result.model_copy(update={"occupation": requirements, "gap": gap, "jobs": jobs})
 
 
 class StepError(BaseModel):

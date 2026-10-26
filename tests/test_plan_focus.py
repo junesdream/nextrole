@@ -4,17 +4,19 @@ import io
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from pydantic import BaseModel
 from pypdf import PdfReader
 from streamlit.testing.v1 import AppTest
 
+from nextrole import analysis as analysis_module
 from nextrole import config
-from nextrole.analysis import AnalysisResult
+from nextrole.analysis import AnalysisProgress, AnalysisResult, compare_occupation
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.tools import learning_plan
 from nextrole.tools.cv_skills import ExtractedSkills
-from nextrole.tools.esco_mapping import EscoMapping
+from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.learning_plan import (
     MAX_DELIVERABLES,
@@ -32,7 +34,10 @@ from nextrole.tools.learning_plan import (
     step_deliverables,
     unplanned_skills,
 )
-from nextrole.tools.occupation import OccupationRequirements
+from nextrole.tools.occupation import (
+    OccupationRequirements,
+    requirements_for_occupation,
+)
 from nextrole.tools.skill_coverage import SkillCoverage
 from nextrole.tools.skill_gap import SkillGap
 
@@ -494,3 +499,181 @@ def test_no_coverage_caption_when_every_missing_skill_is_planned(page):
 def test_no_coverage_caption_for_a_focused_plan(page):
     show_plan(page, fake_plan(["css"]), focus=("css",))
     assert coverage_captions(page) == []
+
+
+# --- Votes chart: compare the skills with another occupation (no LLM, no API call) ---
+
+MATCHED = "Web and multimedia developers"
+OTHER = "Software developers"
+# 3 ads: python 3/3, java 2/3 -> required (share >= 0.5); sql, docker 1/3 -> nice to have
+OTHER_ADS = ["Python, Java, SQL", "Python, Java", "Python, Docker"]
+
+
+@pytest.fixture
+def jobset(tmp_path, monkeypatch):
+    """Small JobSet CSV instead of data/processed (requirements_for_occupation reads it)."""
+    path = tmp_path / "jobset.csv"
+    rows = [{"job_ad": "ad", "esco_id": 2512, "esco_label": OTHER, "esco_skills": s} for s in OTHER_ADS]
+    rows.append({"job_ad": "ad", "esco_id": 2513, "esco_label": MATCHED, "esco_skills": "JavaScript"})
+    pd.DataFrame(rows).to_csv(path, index=False)
+    monkeypatch.setattr(config, "JOBSET_CSV", path)
+    monkeypatch.setattr(config, "REQUIRED_SKILL_SHARE", 0.5)
+    return path
+
+
+@pytest.fixture
+def requirement_calls(monkeypatch) -> list[str]:
+    """Counts the occupation lookups of compare_occupation (to check the session cache)."""
+    calls: list[str] = []
+
+    def counted(label, query, votes):
+        calls.append(label)
+        return requirements_for_occupation(label, query, votes)
+
+    monkeypatch.setattr(analysis_module, "requirements_for_occupation", counted)
+    return calls
+
+
+def comparable_analysis() -> AnalysisResult:
+    """Analysis whose search hits voted for two occupations; the CV skill Python maps to ESCO "Python"."""
+    result = make_analysis()
+    return result.model_copy(update={
+        "mapping": EscoMapping(matches=[SkillMatch(cv_skill="Python", esco_skill="Python", distance=0.1,
+                                                   matched=True)]),
+        "occupation": result.occupation.model_copy(update={"votes": {MATCHED: 12, OTHER: 4}}),
+    })
+
+
+def test_compare_occupation_gives_the_gap_of_that_occupation(jobset):
+    original = comparable_analysis()
+    compared = compare_occupation(original, OTHER)
+    assert compared.occupation.occupation == OTHER
+    assert compared.occupation.ad_count == 3 and compared.occupation.esco_id == 2512
+    assert compared.occupation.match_score == pytest.approx(0.25)  # 4 of 16 search hits
+    assert compared.occupation.votes == original.occupation.votes  # the chart stays the same
+    assert compared.gap.have == ["python"]
+    assert compared.gap.missing == ["java"]
+    assert sorted(compared.gap.optional_missing) == ["docker", "sql"]
+    assert compared.jobs.hits == []  # the analysis ads are all of the matched occupation
+    assert original.gap.missing == MISSING  # the original analysis is unchanged
+
+
+def test_unknown_occupation_is_an_error(jobset):
+    with pytest.raises(ValueError, match="No ads found"):
+        compare_occupation(comparable_analysis(), "Astronauts")
+
+
+@pytest.fixture
+def chart_page(page, jobset):
+    page.session_state["analysis"] = comparable_analysis()
+    page.run()
+    assert not page.exception, page.exception
+    return page
+
+
+def click_bar(at: AppTest, occupation: str) -> None:
+    key = f"votes_select_{at.session_state.get('votes_chart_version') or 0}"
+    at.session_state[key] = {"selection": {"occupation": [{"Occupation": occupation}]}}
+    at.run()
+    assert not at.exception, at.exception
+
+
+def subheaders(at: AppTest) -> list[str]:
+    return [h.value for h in at.subheader]
+
+
+def metric(at: AppTest, label: str) -> str:
+    return next(m.value for m in at.metric if m.label == label)
+
+
+def table(at: AppTest, key: str) -> list[str]:
+    return next(df.value["Skill"].tolist() for df in at.dataframe if df.key == key)
+
+
+def test_click_shows_the_gap_of_the_clicked_occupation(chart_page, requirement_calls):
+    assert "Click a bar to compare your skills with another occupation" in [c.value for c in chart_page.caption]
+    click_bar(chart_page, OTHER)
+    assert f"Compared with: {OTHER} (selected)" in subheaders(chart_page)
+    assert metric(chart_page, "Missing (required)") == "1"
+    assert metric(chart_page, "Skills you have") == "1"
+    assert metric(chart_page, "Match score") == "25%"
+    assert table(chart_page, f"missing_select:{OTHER}") == ["java"]
+    assert requirement_calls == [OTHER]
+
+
+def test_clicking_the_matched_occupation_shows_the_original_gap(chart_page, requirement_calls):
+    click_bar(chart_page, MATCHED)
+    assert not any(h.startswith("Compared with") for h in subheaders(chart_page))
+    assert table(chart_page, "missing_select") == MISSING
+    assert requirement_calls == []
+
+
+def test_back_button_restores_the_matched_gap(chart_page):
+    click_bar(chart_page, OTHER)
+    button(chart_page, "Back to matched occupation").click().run()
+    assert not chart_page.exception, chart_page.exception
+    assert not any(h.startswith("Compared with") for h in subheaders(chart_page))
+    assert metric(chart_page, "Missing (required)") == str(len(MISSING))
+    assert table(chart_page, "missing_select") == MISSING
+    assert not any(b.label == "Back to matched occupation" for b in chart_page.button)
+
+
+def test_second_click_uses_the_cache(chart_page, requirement_calls):
+    click_bar(chart_page, OTHER)
+    chart_page.run()  # any rerun with the bar still selected
+    button(chart_page, "Back to matched occupation").click().run()
+    click_bar(chart_page, OTHER)
+    assert f"Compared with: {OTHER} (selected)" in subheaders(chart_page)
+    assert requirement_calls == [OTHER]  # computed once per occupation
+    assert set(chart_page.session_state["occupation_cache"]) == {OTHER}
+
+
+def test_click_does_not_change_the_plan(chart_page, llm):
+    before = chart_page.session_state["learning_plan"]
+    click_bar(chart_page, OTHER)
+    assert chart_page.session_state["learning_plan"] == before and llm == []
+    assert f"Plan for: {MATCHED} (matched occupation)" in [c.value for c in chart_page.caption]
+
+
+def test_update_plan_uses_the_shown_gap(chart_page, llm):
+    click_bar(chart_page, OTHER)
+    chart_page.session_state[f"missing_select:{OTHER}"] = {"selection": {"rows": [0], "columns": [], "cells": []}}
+    chart_page.run()
+    button(chart_page, "Update plan for selected skills").click().run()
+    assert not chart_page.exception, chart_page.exception
+
+    assert [d["missing_required"] for d in llm] == [["java"]]
+    assert llm[0]["occupation"] == OTHER
+    assert summary(chart_page) == "Plan for java"
+    assert chart_page.session_state["plan_occupation"] == OTHER
+    assert f"Plan for: {OTHER} (selected in the chart)" in [c.value for c in chart_page.caption]
+    key = ("Python", ROLE, chart_page.session_state["language"], ("java",), OTHER)
+    assert key in chart_page.session_state["plan_cache"]  # cached per occupation
+
+    # Back in the matched view, the plan still names the occupation it was made for
+    button(chart_page, "Back to matched occupation").click().run()
+    assert summary(chart_page) == "Plan for java"
+    assert f"Plan for: {OTHER} (selected in the chart)" in [c.value for c in chart_page.caption]
+
+
+def test_new_analysis_clears_the_selection_and_the_cache(chart_page, llm):
+    # Saved analysis + plan: "Analyze my profile" runs without any LLM call
+    language = chart_page.session_state["language"]
+    chart_page.session_state["analysis_cache"] = {
+        ("Python", ROLE): AnalysisProgress(**comparable_analysis().model_dump()),
+    }
+    click_bar(chart_page, OTHER)
+    chart_page.session_state[f"missing_select:{OTHER}"] = {"selection": {"rows": [0], "columns": [], "cells": []}}
+    chart_page.run()
+    assert chart_page.session_state["occupation_cache"]
+
+    button(chart_page, "Analyze my profile").click().run()
+    assert not chart_page.exception, chart_page.exception
+    assert "occupation_cache" not in chart_page.session_state
+    assert not any(h.startswith("Compared with") for h in subheaders(chart_page))
+    assert table(chart_page, "missing_select") == MISSING
+    assert chart_page.session_state["plan_occupation"] == MATCHED
+    assert chart_page.session_state["plan_cache"][("Python", ROLE, language, ())] == (
+        chart_page.session_state["learning_plan"]
+    )
+    assert llm == []

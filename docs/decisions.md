@@ -317,3 +317,23 @@ review: LLM output must be clearly structured, not long free text).
 **Learned:** Structure belongs in the Pydantic schema, not in prompt
 wording. The LLM repeated "no evidence" in Why although the Evidence field
 already shows it; the prompt now keeps Why about the role only.
+
+## Step 41: Oleg challenge 5 (part B) – click a chart bar to compare occupations
+
+**What:** The occupation votes chart has an Altair point selection
+(st.altair_chart with on_select="rerun"). Clicking a bar computes the skill
+gap against that occupation with the existing occupation and skill gap logic
+(no LLM call), shown as "Compared with: <occupation> (selected)" in the same
+metrics and tables. "Back to matched occupation" restores the original gap.
+Results are cached per occupation; a new analysis clears selection and cache.
+The learning plan only changes when the user clicks "Update plan".
+
+**Why:** Oleg challenge 5 asks for interactive tool results the user can
+click to refine; part A covered tables, part B covers charts.
+
+**Alternative:** A selectbox with occupations (less direct); regenerate the
+plan on every click (one LLM call per click, slow and costly).
+
+**Learned:** The chart selection arrives as a plain dict in Streamlit's
+AppTest; attribute access (event.selection) crashed 7 tests, dict access
+(.get("selection", {})) works in the app and in tests.

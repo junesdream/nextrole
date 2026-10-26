@@ -4,6 +4,7 @@ import re
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.monitoring import log_event
 
 # First layer of defense against prompt injection (simple patterns, case-insensitive).
 # The system prompts are the second layer: they tell the LLM that user text is data, not instructions.
@@ -24,18 +25,23 @@ class GuardResult(BaseModel):
     reason: str | None = None  # friendly message for the UI if not ok
 
 
+def _block(kind: str, reason: str) -> GuardResult:
+    # Only the kind of block is logged, never the text
+    log_event("guard_block", step="guard", reason=kind)
+    return GuardResult(ok=False, reason=reason)
+
+
 def check_user_input(text: str, max_chars: int = config.MAX_MESSAGE_CHARS) -> GuardResult:
     if not text or not text.strip():
-        return GuardResult(ok=False, reason="Please enter a question.")
+        return _block("empty", "Please enter a question.")
     if len(text) > max_chars:
-        return GuardResult(
-            ok=False,
-            reason=f"Your message is too long ({len(text)} chars, max {max_chars}). Please shorten it.",
+        return _block(
+            "too_long", f"Your message is too long ({len(text)} chars, max {max_chars}). Please shorten it."
         )
     if _INJECTION_RE.search(text):
-        return GuardResult(
-            ok=False,
-            reason="This looks like an instruction to change how the assistant works. "
+        return _block(
+            "injection",
+            "This looks like an instruction to change how the assistant works. "
             "Please ask a question about your career, skills or jobs instead.",
         )
     return GuardResult(ok=True)

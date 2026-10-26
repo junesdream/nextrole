@@ -1,6 +1,10 @@
-"""Logging and token/cost tracking for LLM calls."""
+"""Logging and token/cost tracking for LLM calls, plus structured events for the Analytics page."""
+import hashlib
+import json
 import logging
 import threading
+from contextvars import ContextVar
+from datetime import datetime
 from logging.handlers import RotatingFileHandler
 from time import perf_counter
 from typing import Any
@@ -11,6 +15,7 @@ from langchain_core.outputs import LLMResult
 from langchain_core.runnables import RunnableConfig
 
 from nextrole import config
+from nextrole.runtime import current_model, current_user_id
 
 logger = logging.getLogger("nextrole")
 
@@ -41,6 +46,76 @@ def setup_logging() -> None:
         logger.addHandler(handler)
     logger.setLevel(logging.INFO)
     logger.propagate = False
+
+
+# --- Structured events (logs/events.jsonl, one JSON object per line) ---
+# Only metadata: never CV text, questions, answers or tool arguments.
+
+EVENT_TYPES = ("llm_call", "tool_call", "guard_block", "rate_limit", "error", "live_update", "analysis")
+_events_lock = threading.Lock()
+# Per run of the UI script: language, target_occupation, request_id (see set_event_context).
+# Context variables reach the agent's tool threads too (LangChain copies the context).
+_event_context: ContextVar[dict | None] = ContextVar("event_context", default=None)
+
+
+def set_event_context(**fields: str | None) -> None:
+    """Replace the context for following events, e.g. set_event_context(language="Deutsch")."""
+    _event_context.set(dict(fields))
+
+
+def update_event_context(**fields: str | None) -> None:
+    """Add fields to the context (e.g. request_id once a request passed the limits)."""
+    _event_context.set({**(_event_context.get() or {}), **fields})
+
+
+def user_hash(user_id: int | None) -> str:
+    """sha256 of the user id, so events can be grouped per user without storing the id."""
+    return "guest" if user_id is None else hashlib.sha256(str(user_id).encode()).hexdigest()
+
+
+def log_event(event_type: str, **fields: Any) -> None:
+    """Append one event; never raises (analytics must not break a request).
+
+    Standard fields are always present (None if unknown); fields override the context,
+    model defaults to the session model.
+    """
+    context = _event_context.get() or {}
+    event = {
+        "type": event_type,
+        "timestamp": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+        "step": None,
+        "tool": None,
+        "model": current_model(),
+        "input_tokens": None,
+        "output_tokens": None,
+        "cost": None,
+        "duration_s": None,
+        "language": context.get("language"),
+        "target_occupation": context.get("target_occupation"),
+        "request_id": context.get("request_id"),
+        "user_hash": user_hash(current_user_id()),
+        **fields,
+    }
+    try:
+        line = json.dumps(event, ensure_ascii=False, default=str)
+        path = config.EVENTS_FILE
+        with _events_lock:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("a", encoding="utf-8") as f:
+                f.write(line + "\n")
+    except (OSError, TypeError, ValueError) as e:
+        logger.warning("could not write event %s: %s", event_type, e, extra={"step": "events"})
+
+
+def _tool_occupation(output: Any) -> str | None:
+    """Matched occupation from a get_occupation_requirements result (ToolMessage, JSON string or dict)."""
+    content = getattr(output, "content", output)
+    if isinstance(content, str):
+        try:
+            content = json.loads(content)
+        except json.JSONDecodeError:
+            return None
+    return content.get("occupation") if isinstance(content, dict) else None
 
 
 def with_step(run_config: RunnableConfig | None, step: str) -> RunnableConfig:
@@ -78,6 +153,7 @@ class UsageTracker(BaseCallbackHandler):
         self.output_tokens = 0
         self.cost = 0.0
         self._runs: dict[UUID, tuple[float, str, str]] = {}  # run_id -> (start, step, model)
+        self._tools: dict[UUID, tuple[float, str]] = {}  # run_id -> (start, tool name)
         self._lock = threading.Lock()  # tool calls can run in parallel threads
 
     def totals(self) -> dict[str, float]:
@@ -128,8 +204,35 @@ class UsageTracker(BaseCallbackHandler):
             model, input_tokens, output_tokens, cost, seconds,
             extra={"step": step},
         )
+        log_event(
+            "llm_call", step=step, model=model, input_tokens=input_tokens, output_tokens=output_tokens,
+            cost=cost, duration_s=round(seconds, 3),
+        )
 
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
         with self._lock:
-            _, step, model = self._runs.pop(run_id, (0.0, "llm", config.LLM_MODEL))
+            start, step, model = self._runs.pop(run_id, (perf_counter(), "llm", config.LLM_MODEL))
         logger.error("model=%s error=%s: %s", model, type(error).__name__, error, extra={"step": step})
+        # Error type only: the message could quote the prompt
+        log_event("error", step=step, model=model, duration_s=round(perf_counter() - start, 3),
+                  error=type(error).__name__)
+
+    # Tool calls of the agent (the tracker is attached to the agent run). Arguments are not logged: they hold CV text.
+    def on_tool_start(self, serialized, input_str, *, run_id: UUID, **kwargs: Any) -> None:
+        name = (serialized or {}).get("name") or kwargs.get("name") or "tool"
+        with self._lock:
+            self._tools[run_id] = (perf_counter(), name)
+
+    def on_tool_end(self, output: Any, *, run_id: UUID, **kwargs: Any) -> None:
+        with self._lock:
+            start, name = self._tools.pop(run_id, (perf_counter(), "tool"))
+        fields = {"step": "chat", "tool": name, "duration_s": round(perf_counter() - start, 3)}
+        if name == "get_occupation_requirements":
+            fields["target_occupation"] = _tool_occupation(output)
+        log_event("tool_call", **fields)
+
+    def on_tool_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
+        with self._lock:
+            start, name = self._tools.pop(run_id, (perf_counter(), "tool"))
+        log_event("error", step="chat", tool=name, duration_s=round(perf_counter() - start, 3),
+                  error=type(error).__name__)

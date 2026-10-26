@@ -7,6 +7,7 @@ import streamlit as st
 from nextrole import config
 from nextrole.guard import check_user_input
 from nextrole.limits import check_request
+from nextrole.monitoring import log_event
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
 
@@ -139,6 +140,7 @@ elif search:
                     for name, coll in AB_COLLECTIONS.items()
                 }
         except (RuntimeError, ValueError) as e:
+            log_event("error", step="knowledge", error=type(e).__name__)
             st.error(f"Sorry, the search failed: {e}")
         else:
             st.caption("Full ads and chunks have different score ranges, "
@@ -155,6 +157,7 @@ elif search:
                     collection, question, k, metadata_filter, run_config=run_config, hybrid=hybrid
                 )
         except (RuntimeError, ValueError) as e:
+            log_event("error", step="knowledge", error=type(e).__name__)
             st.error(f"Sorry, the search failed: {e}")
         else:
             # Show the RAG process step by step

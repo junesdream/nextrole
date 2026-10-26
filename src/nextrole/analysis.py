@@ -6,7 +6,7 @@ from time import perf_counter
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
-from nextrole.monitoring import logger
+from nextrole.monitoring import log_event, logger
 from nextrole.tools.cv_skills import ExtractedSkills, extract_skills
 from nextrole.tools.esco_mapping import EscoMapping, map_to_esco, normalized_skills
 from nextrole.tools.job_search import JobSearchResult, search_job_postings
@@ -86,6 +86,7 @@ def run_analysis(
 ) -> AnalysisResult:
     """run_config (e.g. {"callbacks": [tracker]}) is passed to every LLM call."""
     timer = StepTimer(on_step, on_step_done)
+    start = perf_counter()
     # Never log the CV itself (personal data), only its length
     logger.info("start: cv_chars=%d role=%r", len(cv_text), target_role, extra={"step": "analysis"})
 
@@ -106,6 +107,12 @@ def run_analysis(
         # Only ads of the matched occupation, so they fit the requirements above
         jobs = search_job_postings(target_role, esco_label=occupation.occupation)
 
+    # The matched ESCO occupation, not the role the user typed
+    log_event(
+        "analysis", step="analysis", duration_s=round(perf_counter() - start, 3),
+        target_occupation=occupation.occupation, match_score=occupation.match_score,
+        missing=len(gap.missing), steps={name: round(s, 3) for name, s in timer.durations.items()},
+    )
     return AnalysisResult(
         target_role=target_role,
         extracted=extracted,

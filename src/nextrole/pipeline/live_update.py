@@ -18,7 +18,7 @@ import httpx
 from pydantic import BaseModel
 
 from nextrole import config
-from nextrole.monitoring import setup_logging
+from nextrole.monitoring import log_event, setup_logging
 from nextrole.rag.retriever import get_embeddings, get_store
 from nextrole.tools.occupation import majority_vote
 
@@ -242,6 +242,7 @@ def run(
 ) -> RunResult:
     """Fetch, filter and upsert live ads. Errors are recorded in the result, not raised."""
     result = RunResult(started=now_iso(), finished="")
+    start = time.perf_counter()
     # Same second as "started", so the digest filter (first_seen > previous start) is exact
     first_seen = int(datetime.fromisoformat(result.started).timestamp())
     try:
@@ -279,6 +280,12 @@ def run(
         result.fetched, result.duplicates, result.it_jobs, result.new, result.updated, result.unchanged,
         result.errors or "-",
         extra={"step": "live_update"},
+    )
+    log_event(
+        "live_update", step="live_update", model=None,  # no chat model; embeddings only
+        duration_s=round(time.perf_counter() - start, 3),
+        fetched=result.fetched, it_jobs=result.it_jobs, new=result.new, updated=result.updated,
+        unchanged=result.unchanged, errors=len(result.errors),
     )
     return result
 

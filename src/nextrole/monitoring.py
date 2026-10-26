@@ -53,6 +53,7 @@ def setup_logging() -> None:
 
 EVENT_TYPES = (
     "llm_call", "tool_call", "guard_block", "rate_limit", "error", "retry", "fallback", "live_update", "analysis",
+    "github_issue",
 )
 _events_lock = threading.Lock()
 # Per run of the UI script: language, target_occupation, request_id (see set_event_context).

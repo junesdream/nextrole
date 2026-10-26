@@ -337,3 +337,27 @@ plan on every click (one LLM call per click, slow and costly).
 **Learned:** The chart selection arrives as a plain dict in Streamlit's
 AppTest; attribute access (event.selection) crashed 7 tests, dict access
 (.get("selection", {})) works in the app and in tests.
+
+## Step 42: Oleg challenge 10 (part A) – preview & approve a GitHub issue
+
+**What:** A learning plan step can become a GitHub issue in a private repo
+(junesdream/nextrole-learning-plan). Flow: "Create GitHub issue" -> preview
+(no API call) -> user edits title and body -> "Confirm & create" -> issue
+link, then "Open issue". New module integrations/github_issues.py with
+the GitHub REST API, wrapped in resilience.call_tool (timeout, structured
+errors, clear messages for 401/403/404/422/rate limit). Fine-grained token
+with Issues read/write for this one repo only (GITHUB_TOKEN, GITHUB_REPO in
+.env). Without token the button is disabled and the rest of the app works.
+
+**Why:** Oleg challenge 10: a tool changes a real external system, with
+preview, correction, confirmation and no duplicates.
+
+**Alternative:** Own SQLite application tracker (only internal, a reviewer
+could say "not an external system"); Google Calendar/Notion via MCP (more
+auth work).
+
+**Learned:** No duplicates needs an idempotency key: user + target role +
+skill, stored as a hidden marker in the issue body and checked before every
+create. The first key depended on plan content, so a regenerated plan would
+have created a duplicate; after the fix a new analysis showed "Already
+exists: #3". A double-click guard in session_state covers the same session.

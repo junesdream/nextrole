@@ -103,6 +103,14 @@ CONTEXT7_API_KEY = os.getenv("CONTEXT7_API_KEY")  # optional, higher rate limits
 CONTEXT7_SNIPPET_CHARS = 400  # plain-text doc excerpt shown in the plan
 CONTEXT7_MAX_CANDIDATES = 3  # libraries the user can choose from
 
+# --- GitHub issues from plan steps (integrations/github_issues.py) ---
+# Fine-grained token with "Issues: read and write" on GITHUB_REPO; only sent as a header, never logged.
+# Both unset -> the "Create GitHub issue" buttons are disabled, the rest of the app works.
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
+GITHUB_REPO = os.getenv("GITHUB_REPO")  # "owner/name"
+GITHUB_API_URL = "https://api.github.com"
+GITHUB_TIMEOUT_S = 10  # per HTTP request (the whole create is limited by TOOL_TIMEOUT_S)
+
 # --- Monitoring ---
 # USD per 1M tokens; check current prices on openrouter.ai/models
 PRICES_PER_1M = {

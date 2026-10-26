@@ -37,6 +37,7 @@ SIMULATABLE_TOOLS = [
     "search_knowledge",
     "remember_preference",
     "create_learning_plan",
+    "create_github_issue",
 ]
 
 # Errors worth a retry of the same model; other API errors go straight to the fallback model

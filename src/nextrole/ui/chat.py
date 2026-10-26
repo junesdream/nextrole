@@ -11,6 +11,7 @@ from nextrole.guard import check_user_input
 from nextrole.limits import check_request
 from nextrole.monitoring import log_event
 from nextrole.prompts import applied_preferences
+from nextrole.resilience import is_tool_error
 from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
 
 SNIPPET_CHARS = 300
@@ -71,6 +72,29 @@ def usage_diff(before: dict, after: dict) -> dict:
     return {key: after[key] - before[key] for key in ("input_tokens", "output_tokens", "cost")}
 
 
+def failed_tools(tool_calls: list[dict]) -> list[dict]:
+    """Error results of the tools of one answer: {"tool", "reason", "retryable"}."""
+    return [call["result"] for call in tool_calls if is_tool_error(call["result"])]
+
+
+def model_label(model_id: str) -> str:
+    return next((label for label, mid in config.AVAILABLE_MODELS.items() if mid == model_id), model_id)
+
+
+def show_recovery(message: dict, index: int, retry_slot=None) -> bool:
+    """Fallback caption and incomplete-answer warnings under an answer. True if Retry was clicked.
+
+    retry_slot (st.empty(), newest answer only): place for the Retry button, cleared when a new question is sent.
+    """
+    if message.get("fallback_models"):
+        st.caption("Answered with fallback model " + ", ".join(map(model_label, message["fallback_models"])))
+    failed = failed_tools(message.get("tool_calls", []))
+    for error in failed:
+        st.warning(f"⚠️ Incomplete: {error['tool']} failed ({error['reason']})")
+    # Only the newest answer can be retried (re-sends its question; the history stays)
+    return bool(failed) and retry_slot is not None and retry_slot.button("Retry", key=f"retry_{index}", icon="🔁")
+
+
 def show_details(tool_calls: list[dict]) -> None:
     """Expanders below an answer: tool calls and sources."""
     if not tool_calls:
@@ -107,12 +131,22 @@ with st.sidebar:
 st.caption(f"Target role: {st.session_state['target_role']}")
 
 # Show the history (without the CV prefix)
-for message in st.session_state["messages"]:
+retry_question = None
+retry_slot = None
+history = st.session_state["messages"]
+for index, message in enumerate(history):
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         usage_caption(message.get("usage"))
         if message["role"] == "assistant":
             preferences_caption(message.get("preferences"))
+            if index == len(history) - 1:
+                retry_slot = st.empty()
+            if show_recovery(message, index, retry_slot if index == len(history) - 1 else None):
+                # Same question as the user message before this answer
+                retry_question = next(m["content"] for m in reversed(history[:index]) if m["role"] == "user")
+                log_event("retry", step="chat", trigger="user",
+                          tools=[e["tool"] for e in failed_tools(message["tool_calls"])])
         show_details(message.get("tool_calls", []))
 
 # Example questions while the chat is empty; a click sends the question
@@ -125,7 +159,7 @@ if not st.session_state["messages"]:
             if col.button(example, width="stretch"):
                 clicked = example
 
-question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'") or clicked
+question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'") or clicked or retry_question
 guard = check_user_input(question) if question else None
 limit_ok, limit_reason = (
     check_request(st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time())
@@ -139,6 +173,8 @@ elif not limit_ok:
     st.warning(limit_reason)
 elif question:
     examples.empty()
+    if retry_slot is not None:
+        retry_slot.empty()  # the old answer is no longer the newest
     history = st.session_state["messages"]
     history.append({"role": "user", "content": question})
     with st.chat_message("user"):
@@ -147,6 +183,7 @@ elif question:
     with st.chat_message("assistant"):
         answer = ""
         tool_calls: list[dict] = []
+        fallback_models: list[str] = []
         tracker = st.session_state["usage"]
         before = tracker.totals()
         try:
@@ -176,6 +213,8 @@ elif question:
                         status.update(label="Writing answer...")
                     elif event["type"] == "answer":
                         answer = event["text"]
+                    elif event["type"] == "fallback":
+                        fallback_models = event["models"]
                 status.update(label="Done", state="complete", expanded=False)
         except (RuntimeError, ValueError) as e:
             # Keep the history so the user can try again
@@ -184,13 +223,16 @@ elif question:
         else:
             usage = usage_diff(before, tracker.totals())
             applied = applied_preferences(preferences)
+            message = {
+                "role": "assistant", "content": answer, "tool_calls": tool_calls, "usage": usage, "preferences": applied,
+                "fallback_models": fallback_models,
+            }
             st.markdown(answer)
             usage_caption(usage)
             preferences_caption(applied)
+            history.append(message)
+            show_recovery(message, len(history) - 1, st.empty())
             show_details(tool_calls)
-            history.append({
-                "role": "assistant", "content": answer, "tool_calls": tool_calls, "usage": usage, "preferences": applied,
-            })
             saved = [c for c in tool_calls if c["name"] == "remember_preference"
                      and isinstance(c["result"], dict) and c["result"].get("saved")]
             if saved:

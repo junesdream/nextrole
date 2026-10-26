@@ -8,9 +8,8 @@ from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
 from nextrole.analysis import AnalysisResult
-from nextrole.monitoring import with_step
 from nextrole.prompts import LEARNING_PLAN_SYSTEM
-from nextrole.tools.cv_skills import get_llm
+from nextrole.tools.cv_skills import invoke_structured
 
 MAX_OPTIONAL = 10  # only the most common nice-to-have skills go to the LLM
 
@@ -58,13 +57,12 @@ def create_learning_plan(
         ],
     }
 
-    llm = get_llm().with_structured_output(LearningPlan)
     messages = [
         SystemMessage(LEARNING_PLAN_SYSTEM.format(language=language)),
         HumanMessage(json.dumps(data, ensure_ascii=False)),
     ]
     try:
-        plan = llm.invoke(messages, config=with_step(run_config, "create_learning_plan"))
+        plan = invoke_structured(LearningPlan, messages, run_config, "create_learning_plan")
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for the learning plan failed ({type(e).__name__}): {e}"

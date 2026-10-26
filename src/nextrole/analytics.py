@@ -168,6 +168,17 @@ def blocks_over_time(df: pd.DataFrame) -> pd.DataFrame:
     return labelled.groupby(["date", "block"]).size().reset_index(name="count")
 
 
+RECOVERY_TYPES = ["error", "retry", "fallback"]
+
+
+def recovery_over_time(df: pd.DataFrame) -> pd.DataFrame:
+    """date, event ("error" | "retry" | "fallback"), count: failures and how NextRole recovered."""
+    events = df[df["type"].isin(RECOVERY_TYPES)]
+    if events.empty:
+        return pd.DataFrame(columns=["date", "event", "count"])
+    return events.groupby(["date", "type"]).size().reset_index(name="count").rename(columns={"type": "event"})
+
+
 def live_update_runs(df: pd.DataFrame) -> pd.DataFrame:
     """One row per live update run: timestamp, new, updated, unchanged, errors."""
     columns = ["new", "updated", "unchanged", "errors"]

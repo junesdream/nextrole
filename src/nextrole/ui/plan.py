@@ -8,11 +8,12 @@ import pandas as pd
 import streamlit as st
 
 from nextrole import config
-from nextrole.analysis import AnalysisResult, run_analysis
+from nextrole.analysis import AnalysisProgress, AnalysisResult, run_analysis_steps
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.integrations.context7 import fetch_snippet, find_resources
 from nextrole.limits import check_request
 from nextrole.monitoring import log_event
+from nextrole.resilience import call_tool, is_tool_error
 from nextrole.tools.learning_plan import (
     LearningPlan,
     PlanStep,
@@ -22,6 +23,8 @@ from nextrole.tools.learning_plan import (
 from nextrole.ui import require_profile
 
 NICE_TO_HAVE_TOP = 15
+PLAN_STEP = "create_learning_plan"
+STATUS_ICONS = {"done": "✅", "failed": "⚠️", "not run": "⏸️"}
 
 
 def skill_table(title: str, skills: list[str], top: int | None = None) -> None:
@@ -34,44 +37,79 @@ def skill_table(title: str, skills: list[str], top: int | None = None) -> None:
             st.dataframe(pd.DataFrame({"Skill": rest}), hide_index=True, width="stretch")
 
 
-def get_analysis(cv_text: str, target_role: str, status) -> AnalysisResult:
-    """Run the analysis once per (cv_text, target_role) and keep it in the session."""
+def get_analysis(cv_text: str, target_role: str, status) -> AnalysisProgress:
+    """Run the analysis once per (cv_text, target_role). Finished steps stay in the session,
+    so after a failure only the failed step and the steps after it run again."""
     cache = st.session_state.setdefault("analysis_cache", {})
     key = (cv_text, target_role)
-    if key in cache:
-        for name, seconds in cache[key].step_durations.items():
-            st.write(f"{name} – {seconds:.1f} s (saved)")
-        return cache[key]
+    progress = cache.get(key)
+    if progress is not None:
+        for name, seconds in progress.step_durations.items():
+            st.write(f"✅ {name} – {seconds:.1f} s (saved)")
+        if progress.complete:
+            return progress
 
     def on_step(name: str) -> None:
         status.update(label=f"Running {name}...")
 
     def on_step_done(name: str, seconds: float) -> None:
         # Each finished step stays in the status list with its duration
-        st.write(f"{name} – {seconds:.1f} s")
+        st.write(f"✅ {name} – {seconds:.1f} s")
 
-    cache[key] = run_analysis(
-        cv_text, target_role, on_step=on_step, on_step_done=on_step_done,
+    cache[key] = run_analysis_steps(
+        cv_text, target_role, progress, on_step=on_step, on_step_done=on_step_done,
         run_config={"callbacks": [st.session_state["usage"]]},
     )
+    if cache[key].error:
+        st.write(f"⚠️ {cache[key].error.step} failed: {cache[key].error.reason}")
     return cache[key]
 
 
-def get_plan(analysis: AnalysisResult, cv_text: str, language: str, status) -> LearningPlan:
-    """Create the learning plan once per (cv_text, target_role, language)."""
+def get_plan(analysis: AnalysisResult, cv_text: str, language: str, status) -> LearningPlan | dict:
+    """Create the learning plan once per (cv_text, target_role, language).
+
+    Returns the plan, or the error result of resilience.call_tool (not cached, so a retry runs it again).
+    """
     cache = st.session_state.setdefault("plan_cache", {})
     key = (cv_text, analysis.target_role, language)
     if key in cache:
-        st.write("create_learning_plan (saved)")
+        st.write(f"✅ {PLAN_STEP} (saved)")
         return cache[key]
 
     status.update(label="Creating learning plan...")
     start = perf_counter()
-    cache[key] = create_learning_plan(
-        analysis, language, run_config={"callbacks": [st.session_state["usage"]]}
+    plan = call_tool(
+        PLAN_STEP, create_learning_plan, analysis, language, run_config={"callbacks": [st.session_state["usage"]]}
     )
-    st.write(f"create_learning_plan – {perf_counter() - start:.1f} s")
-    return cache[key]
+    if is_tool_error(plan):
+        st.write(f"⚠️ {PLAN_STEP} failed: {plan['reason']}")
+        return plan
+    cache[key] = plan
+    st.write(f"✅ {PLAN_STEP} – {perf_counter() - start:.1f} s")
+    return plan
+
+
+def show_steps(progress: AnalysisProgress, plan_error: dict | None, has_plan: bool) -> None:
+    """✅ done / ⚠️ failed / ⏸️ not run, for the analysis steps and the learning plan."""
+    rows = list(progress.statuses())
+    rows.append((PLAN_STEP, "done" if has_plan else "failed" if plan_error else "not run"))
+    reasons = {progress.error.step: progress.error.reason} if progress.error else {}
+    if plan_error:
+        reasons[PLAN_STEP] = plan_error["reason"]
+    for step, state in rows:
+        detail = ""
+        if state == "done" and step in progress.step_durations:
+            detail = f" – {progress.step_durations[step]:.1f} s"
+        elif state == "failed":
+            detail = f" – failed: {reasons.get(step, 'unknown error')}"
+        elif state == "not run":
+            detail = " – not run (needs the steps above)"
+        st.markdown(f"{STATUS_ICONS[state]} **{step}**{detail}")
+
+
+def request_retry() -> None:
+    # Button callback: runs before the next script run, which then resumes the analysis
+    st.session_state["retry_analysis"] = True
 
 
 def votes_chart(votes: dict[str, int]) -> None:
@@ -241,36 +279,74 @@ profile_key = (
 def needs_llm() -> bool:
     """True if analysis or plan is not saved yet (saved results cost nothing)."""
     cv_text, role, language = profile_key[:3]
-    return (cv_text, role) not in st.session_state.get("analysis_cache", {}) or (
+    progress = st.session_state.get("analysis_cache", {}).get((cv_text, role))
+    return progress is None or not progress.complete or (
         cv_text, role, language
     ) not in st.session_state.get("plan_cache", {})
 
 
 limit_ok, limit_reason = True, None
 analyze = st.button("Analyze my profile", type="primary")
-if analyze and needs_llm():
+retry = st.session_state.pop("retry_analysis", False)
+run_now = analyze or retry
+if run_now and needs_llm():
     limit_ok, limit_reason = check_request(
         st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time()
     )
-if analyze and not limit_ok:
+if run_now and not limit_ok:
     st.warning(limit_reason)
-elif analyze:
+elif run_now:
+    if retry:
+        failed = st.session_state.get("analysis_cache", {}).get(profile_key[:2])
+        log_event("retry", step="analysis", trigger="user",
+                  from_step=failed.error.step if failed and failed.error else PLAN_STEP)
+    st.session_state["analysis_run"] = profile_key  # last profile we tried (for the step list below)
+    st.session_state["plan_error"] = None
     try:
         with st.status("Analyzing...", expanded=True) as status:
             cv_text = st.session_state["cv_text"]
-            analysis = get_analysis(cv_text, st.session_state["target_role"], status)
-            plan = get_plan(analysis, cv_text, st.session_state["language"], status)
-            status.update(label="Done", state="complete", expanded=False)
+            progress = get_analysis(cv_text, st.session_state["target_role"], status)
+            # The plan needs every analysis result: never built from a partial analysis
+            plan = get_plan(progress.result(), cv_text, st.session_state["language"], status) if progress.complete else None
+            ok = progress.complete and not is_tool_error(plan)
+            status.update(
+                label="Done" if ok else "Incomplete: a step failed",
+                state="complete" if ok else "error",
+                expanded=False,
+            )
     except (RuntimeError, ValueError) as e:
         log_event("error", step="analysis", error=type(e).__name__)
         st.error(f"Sorry, the analysis failed: {e}")
     else:
-        # Result shown on reruns (e.g. opening an expander) without clicking again
-        st.session_state["analysis"] = analysis
-        st.session_state["learning_plan"] = plan
-        st.session_state["analysis_profile"] = profile_key
+        if ok:
+            # Result shown on reruns (e.g. opening an expander) without clicking again
+            st.session_state["analysis"] = progress.result()
+            st.session_state["learning_plan"] = plan
+            st.session_state["analysis_profile"] = profile_key
+        elif is_tool_error(plan):
+            st.session_state["plan_error"] = plan
 
-if "analysis" in st.session_state:
+# Last run for this profile incomplete: step list + retry instead of (old or partial) results
+progress = (
+    st.session_state.get("analysis_cache", {}).get(profile_key[:2])
+    if st.session_state.get("analysis_run") == profile_key else None
+)
+plan_error = st.session_state.get("plan_error")
+has_plan = profile_key[:3] in st.session_state.get("plan_cache", {})
+if progress is not None and not (progress.complete and has_plan):
+    st.subheader("Analysis incomplete")
+    show_steps(progress, plan_error, has_plan)
+    error = progress.error or plan_error
+    st.warning(
+        "Some steps failed, so no skill gap or learning plan is shown. "
+        "Finished steps are kept; a retry starts at the failed step."
+    )
+    retryable = progress.error.retryable if progress.error else bool(plan_error and plan_error["retryable"])
+    if retryable:
+        st.button("Retry failed steps", type="primary", on_click=request_retry, icon="🔁")
+    elif error:
+        st.info("This step fails again with the same input. Please check your profile (CV and target role).")
+elif "analysis" in st.session_state:
     if st.session_state.get("analysis_profile") != profile_key:
         st.warning("Your profile, language or model changed. Click 'Analyze my profile' to update.")
     show_results(st.session_state["analysis"], st.session_state["learning_plan"])

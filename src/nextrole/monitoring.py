@@ -51,7 +51,9 @@ def setup_logging() -> None:
 # --- Structured events (logs/events.jsonl, one JSON object per line) ---
 # Only metadata: never CV text, questions, answers or tool arguments.
 
-EVENT_TYPES = ("llm_call", "tool_call", "guard_block", "rate_limit", "error", "live_update", "analysis")
+EVENT_TYPES = (
+    "llm_call", "tool_call", "guard_block", "rate_limit", "error", "retry", "fallback", "live_update", "analysis",
+)
 _events_lock = threading.Lock()
 # Per run of the UI script: language, target_occupation, request_id (see set_event_context).
 # Context variables reach the agent's tool threads too (LangChain copies the context).

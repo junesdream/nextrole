@@ -22,9 +22,8 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from pydantic import BaseModel
 
 from nextrole import config
-from nextrole.monitoring import with_step
 from nextrole.prompts import SKILL_TO_LIBRARY_SYSTEM
-from nextrole.tools.cv_skills import get_llm
+from nextrole.tools.cv_skills import invoke_structured
 
 logger = logging.getLogger("nextrole")
 
@@ -74,9 +73,8 @@ class Context7Error(Exception):
 
 def skill_to_library(skill: str, run_config: RunnableConfig | None = None) -> str | None:
     """Library / framework / language for a plan skill, or None if the skill has none."""
-    llm = get_llm().with_structured_output(LibraryChoice)
     messages = [SystemMessage(SKILL_TO_LIBRARY_SYSTEM), HumanMessage(skill)]
-    choice = llm.invoke(messages, config=with_step(run_config, "skill_to_library"))
+    choice = invoke_structured(LibraryChoice, messages, run_config, "skill_to_library")
     name = choice.library.strip().strip('"')
     return None if name.lower() in {"", "none"} else name
 

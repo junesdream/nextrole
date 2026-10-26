@@ -1,9 +1,11 @@
 """Career coach agent: wraps the NextRole tools for a LangChain v1 agent."""
+import functools
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 
 import openai
 from langchain.agents import create_agent
+from langchain.agents.middleware import ModelRequest, ModelResponse, wrap_model_call
 from langchain_core.messages import AIMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -14,7 +16,8 @@ from nextrole.analysis import gap_with_coverage
 from nextrole.monitoring import UsageTracker, logger, with_step
 from nextrole.prompts import CAREER_COACH_SYSTEM, preferences_block
 from nextrole.rag.query_translation import QueryPlan, multi_query_search
-from nextrole.runtime import current_user_id
+from nextrole.resilience import call_tool, call_with_fallback, start_report
+from nextrole.runtime import current_model, current_user_id
 from nextrole.tools.cv_skills import extract_skills as _extract_skills
 from nextrole.tools.cv_skills import get_llm
 from nextrole.tools.esco_mapping import map_to_esco as _map_to_esco
@@ -42,9 +45,19 @@ class KnowledgeResult(BaseModel):
     hits: list[KnowledgeHit]
 
 
+def resilient(fn: Callable[..., dict]) -> Callable[..., dict]:
+    """Tool body via resilience.call_tool: an exception or timeout becomes
+    {"status": "error", "tool", "reason", "retryable"} for the LLM instead of crashing the turn."""
+    @functools.wraps(fn)  # @tool reads the signature and docstring through __wrapped__
+    def wrapper(*args, **kwargs) -> dict:
+        return call_tool(fn.__name__, fn, *args, **kwargs)
+    return wrapper
+
+
 # --- Tools (docstrings are the tool descriptions the LLM sees) ---
 
 @tool
+@resilient
 def extract_skills(cv_text: str) -> dict:
     """Extract the skills that are explicitly written in a CV.
 
@@ -55,6 +68,7 @@ def extract_skills(cv_text: str) -> dict:
 
 
 @tool
+@resilient
 def map_to_esco(skills: list[str]) -> dict:
     """Map free-text skills (e.g. from extract_skills) to ESCO skill names.
 
@@ -68,6 +82,7 @@ def map_to_esco(skills: list[str]) -> dict:
 
 
 @tool
+@resilient
 def get_occupation_requirements(role: str) -> dict:
     """Find the occupation that best matches a target role and its skills.
 
@@ -81,6 +96,7 @@ def get_occupation_requirements(role: str) -> dict:
 
 
 @tool
+@resilient
 def compute_skill_gap(
     user_skills: list[str],
     required_skills: list[str],
@@ -101,6 +117,7 @@ def compute_skill_gap(
 
 
 @tool
+@resilient
 def search_job_postings(role: str, esco_label: str | None = None, k: int = 5, include_live: bool = False) -> dict:
     """Search job ads for a role, as evidence for the answer. Cite JobSet hits by ad_id.
 
@@ -117,6 +134,7 @@ def search_job_postings(role: str, esco_label: str | None = None, k: int = 5, in
 
 
 @tool
+@resilient
 def search_knowledge(question: str, include_live: bool = False) -> dict:
     """Search the job ad knowledge base for a general question in any language.
 
@@ -144,6 +162,7 @@ def search_knowledge(question: str, include_live: bool = False) -> dict:
 
 
 @tool
+@resilient
 def remember_preference(key: str, value: str) -> dict:
     """Save a preference for the logged-in user. Use ONLY when the user explicitly asks you to remember something.
 
@@ -177,11 +196,23 @@ def build_system_prompt(language: str, preferences: dict[str, str] | None = None
     return CAREER_COACH_SYSTEM.format(language=language) + preferences_block(preferences)
 
 
+@wrap_model_call
+def retry_and_fallback(request: ModelRequest, handler: Callable[[ModelRequest], ModelResponse]) -> ModelResponse:
+    """Each agent LLM call: one retry, then the fallback model (tools stay bound)."""
+    primary = current_model()
+    return call_with_fallback(
+        lambda model: handler(request if model == primary else request.override(model=get_llm(model))),
+        step="chat",
+        model=primary,
+    )
+
+
 def build_agent(language: str, preferences: dict[str, str] | None = None):
     return create_agent(
         model=get_llm(),
         tools=TOOLS,
         system_prompt=build_system_prompt(language, preferences),
+        middleware=[retry_and_fallback],
     )
 
 
@@ -201,6 +232,7 @@ def run_chat(
 ) -> dict:
     """Run one agent turn. messages: [{"role": "user"|"assistant", "content": str}, ...]."""
     agent = build_agent(language, preferences)
+    report = start_report()
     logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
     try:
         # Callbacks in run_config also reach the LLM calls inside the tools
@@ -222,7 +254,7 @@ def run_chat(
                     "result": _parse(results.get(call["id"])),
                 })
 
-    return {"answer": state["messages"][-1].text, "tool_calls": tool_calls}
+    return {"answer": state["messages"][-1].text, "tool_calls": tool_calls, "fallback_models": report.fallback_models}
 
 
 def run_chat_stream(
@@ -235,10 +267,13 @@ def run_chat_stream(
 
     Events: {"type": "tool_start", "id", "name", "args"},
             {"type": "tool_result", "id", "name", "result"},
-            {"type": "answer", "text"}.
+            {"type": "answer", "text"},
+            {"type": "fallback", "models"} at the end if the fallback model answered (part of) the turn.
+    A failed tool has a result {"status": "error", "tool", "reason", "retryable"}.
     preferences: saved preferences of the logged-in user (None for guests).
     """
     agent = build_agent(language, preferences)
+    report = start_report()  # filled by the model calls of this turn, also in tool threads
     logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
     try:
         # "updates" yields {node_name: state_update} after each step
@@ -269,6 +304,8 @@ def run_chat_stream(
                         }
     except openai.APIError as e:
         raise RuntimeError(f"LLM call for the career coach failed ({type(e).__name__}): {e}") from e
+    if report.fallback_models:
+        yield {"type": "fallback", "models": sorted(set(report.fallback_models))}
 
 
 if __name__ == "__main__":

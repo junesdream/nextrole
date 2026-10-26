@@ -16,6 +16,7 @@ from nextrole.integrations.context7 import (
     find_resources,
     skill_to_library,
 )
+from nextrole.tools import cv_skills
 from nextrole.tools.learning_plan import LearningPlan, PlanStep, add_resource
 
 LIBRARIES = """Available Libraries:
@@ -136,7 +137,8 @@ def test_skill_to_library_maps_none_to_none(monkeypatch):
             return LibraryChoice(library=self.answer)
 
     for answer, expected in [("HTML", "HTML"), ("none", None), (" None ", None), ('"Java"', "Java")]:
-        monkeypatch.setattr(context7, "get_llm", lambda: FakeLLM(answer))
+        # LLM calls go through cv_skills.invoke_structured -> get_llm(model)
+        monkeypatch.setattr(cv_skills, "get_llm", lambda model=None: FakeLLM(answer))
         assert skill_to_library("some skill") == expected
 
 

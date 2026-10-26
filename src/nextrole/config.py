@@ -122,6 +122,12 @@ ANSWER_LENGTHS = ("short", "detailed")
 MAX_MEMORY_CHARS = 300  # language, answer_length, target_role
 MAX_NOTE_CHARS = 1000   # all notes together (one "note" item, new notes are appended)
 
+# --- Resilience (resilience.py) ---
+DEV_MODE = os.getenv("NEXTROLE_DEV") == "1"  # shows the failure simulator in the sidebar
+TOOL_TIMEOUT_S = 30  # a tool or analysis step without a result after this counts as failed
+FALLBACK_MODEL = "anthropic/claude-haiku-5.5"  # used when the chosen model fails twice
+LLM_RETRY_BACKOFF_S = 2.0  # wait before the one retry of a failed LLM call
+
 # --- Limits (per browser session) ---
 RATE_LIMIT_PER_MINUTE = 5  # user requests (chat turn, analysis, search) per 60 s
 SESSION_BUDGET_USD = 0.50

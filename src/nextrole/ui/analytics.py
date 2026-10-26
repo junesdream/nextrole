@@ -193,6 +193,14 @@ else:
     kinds = sorted(blocks["block"].unique())
     per_day_grouped(blocks, "count", "Blocks", "d", "block", "Block", kinds)
 
+# --- Failures and recovery ---
+st.header("Failures, retries and fallbacks")
+recovery = analytics.recovery_over_time(df)
+if recovery.empty:
+    st.success("No failures in this range.")
+else:
+    per_day_grouped(recovery, "count", "Events", "d", "event", "Event", analytics.RECOVERY_TYPES)
+
 # --- Live updates ---
 st.header("Live updates")
 runs = analytics.live_update_runs(df)

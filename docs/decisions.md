@@ -298,3 +298,22 @@ blocks stay and are marked with `# noqa: BLE001` plus the reason.
 **Learned:** Broad excepts are intentional for resilience (Oleg 11: the
 app must never crash); a documented noqa makes that decision visible.
 B023 showed a test lambda that could silently use the wrong loop value.
+
+## Step 40: Structured learning plan output
+
+**What:** PlanStep has a new field `deliverables: list[str]`; `action` is
+one short sentence. The plan page shows an overview table (Skill | Weeks |
+Evidence) and each step with Why, Action, Deliverables as a bullet list and
+Evidence. Exports (PDF, CSV, JSON) include deliverables; old cached plans
+default to an empty list. A caption shows "covers N of M missing skills"
+and names the skills that were not planned (max. 6 steps).
+
+**Why:** Core requirement "structured responses" (lesson from Sprint 1
+review: LLM output must be clearly structured, not long free text).
+
+**Alternative:** Parse "(1) ... (2) ..." from the action text with regex
+(fragile); show all missing skills without a step limit (plan too long).
+
+**Learned:** Structure belongs in the Pydantic schema, not in prompt
+wording. The LLM repeated "no evidence" in Why although the Evidence field
+already shows it; the prompt now keeps Why about the role only.

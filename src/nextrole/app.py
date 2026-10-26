@@ -3,7 +3,7 @@ import time
 
 import streamlit as st
 
-from nextrole import config, users
+from nextrole import config, resilience, users
 from nextrole.limits import check_rate_limit
 from nextrole.monitoring import (
     UsageTracker,
@@ -129,11 +129,24 @@ with st.sidebar:
             help="Used only in this browser session. Never logged or saved.",
         )
         st.caption("Without a key here, the key from .env is used.")
+    if config.DEV_MODE:
+        with st.expander("Developer: simulate failure"):
+            sim_kind = st.selectbox("Failure", resilience.SIMULATION_KINDS, key="sim_kind")
+            sim_tool = (
+                st.selectbox("Tool", resilience.SIMULATABLE_TOOLS, key="sim_tool")
+                if sim_kind in ("tool_unavailable", "timeout") else None
+            )
+            if sim_kind == "timeout":
+                st.caption(f"The tool hangs; it fails after {config.TOOL_TIMEOUT_S} s.")
+            elif sim_kind == "llm_rate_limit":
+                st.caption(f"The chosen model answers 429; the fallback is {config.FALLBACK_MODEL}.")
     usage_box = st.empty()
 show_usage(usage_box)
 
 # Model and key for all LLM calls in this run (also inside the agent's tool threads)
 use_session(st.session_state["model"], st.session_state.get("user_api_key"), st.session_state.get("user_id"))
+# Simulated failure for this run (dev only; none otherwise)
+resilience.set_simulation(st.session_state.get("sim_kind", "none"), st.session_state.get("sim_tool"))
 # Fresh event context per run (no request_id from an earlier run); occupation of the last analysis if any
 last_analysis = st.session_state.get("analysis")
 set_event_context(

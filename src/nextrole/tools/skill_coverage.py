@@ -6,9 +6,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
-from nextrole.monitoring import with_step
 from nextrole.prompts import SKILL_COVERAGE_SYSTEM
-from nextrole.tools.cv_skills import get_llm
+from nextrole.tools.cv_skills import invoke_structured
 
 
 class CoveredSkill(BaseModel):
@@ -31,12 +30,11 @@ def check_skill_coverage(
     if not user_skills or not required_skills:
         return SkillCoverage(covered=[])
 
-    llm = get_llm().with_structured_output(SkillCoverage)
     # Both lists go in the user message as JSON data
     data = json.dumps({"user_skills": user_skills, "required_skills": required_skills})
     messages = [SystemMessage(SKILL_COVERAGE_SYSTEM), HumanMessage(data)]
     try:
-        result = llm.invoke(messages, config=with_step(run_config, "check_skill_coverage"))
+        result = invoke_structured(SkillCoverage, messages, run_config, "check_skill_coverage")
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for skill coverage failed ({type(e).__name__}): {e}"

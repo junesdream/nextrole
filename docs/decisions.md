@@ -249,3 +249,11 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: LangSmith or Grafana (external services).
 - Learned: Area charts with one day of data look like a solid block, and stacked bars add up different kinds of latency.
   Finding: some JobSet ads start with "Here is a rewritten job description..." (generation leftover) -> documented as a limitation.
+
+## Step 37: Recovery from failure (Oleg challenge 11)
+- What: resilience.py wraps every tool (timeout 30 s, structured error result) and every LLM call (1 retry with backoff,
+  then fallback model anthropic/claude-haiku-5.5); chat shows "Incomplete: <tool> failed" + Retry; plan page keeps finished
+  steps and retries only from the failed step; dev-only failure simulator (NEXTROLE_DEV=1); failure_check.py -> docs/failure-tests.md (7/7).
+- Why: Oleg challenge 11; the user's work is never lost and unfinished results are never shown as complete.
+- Alternative: show a generic error and let the user start again.
+- Learned: Returning tool errors as structured results lets the agent explain what is missing instead of crashing.

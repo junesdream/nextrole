@@ -1,4 +1,6 @@
 """Tool: extract skills from a CV with an LLM (structured output)."""
+from typing import TypeVar
+
 import openai
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
@@ -8,7 +10,10 @@ from pydantic import BaseModel
 from nextrole import config
 from nextrole.monitoring import with_step
 from nextrole.prompts import EXTRACT_SKILLS_SYSTEM
+from nextrole.resilience import call_with_fallback
 from nextrole.runtime import current_model, get_api_key
+
+T = TypeVar("T", bound=BaseModel)
 
 
 class ExtractedSkills(BaseModel):
@@ -28,6 +33,17 @@ def get_llm(model: str | None = None) -> ChatOpenAI:
         base_url=config.OPENROUTER_BASE_URL,
         api_key=get_api_key(),
         extra_body=extra_body,
+        max_retries=0,  # retries and the fallback model are handled (and logged) in resilience.py
+    )
+
+
+def invoke_structured(schema: type[T], messages: list, run_config: RunnableConfig | None, step: str) -> T:
+    """Structured LLM call with one retry and the fallback model (resilience.call_with_fallback)."""
+    return call_with_fallback(
+        lambda model: get_llm(model).with_structured_output(schema).invoke(
+            messages, config=with_step(run_config, step)
+        ),
+        step,
     )
 
 
@@ -39,11 +55,10 @@ def extract_skills(cv_text: str, run_config: RunnableConfig | None = None) -> Ex
             f"CV is too long ({len(cv_text)} chars, max {config.MAX_CV_CHARS})."
         )
 
-    llm = get_llm().with_structured_output(ExtractedSkills)
     # CV goes in the user message only; the system prompt says to treat it as data
     messages = [SystemMessage(EXTRACT_SKILLS_SYSTEM), HumanMessage(cv_text)]
     try:
-        return llm.invoke(messages, config=with_step(run_config, "extract_skills"))
+        return invoke_structured(ExtractedSkills, messages, run_config, "extract_skills")
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for skill extraction failed ({type(e).__name__}): {e}"

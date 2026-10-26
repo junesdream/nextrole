@@ -6,11 +6,10 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
 from nextrole import config
-from nextrole.monitoring import with_step
 from nextrole.prompts import QUERY_TRANSLATION_SYSTEM
 from nextrole.rag import retriever
 from nextrole.rag.hybrid import hybrid_search
-from nextrole.tools.cv_skills import get_llm
+from nextrole.tools.cv_skills import invoke_structured
 
 
 class QueryPlan(BaseModel):
@@ -25,10 +24,9 @@ def plan_query(question: str, run_config: RunnableConfig | None = None) -> Query
     if not question or not question.strip():
         raise ValueError("Question must not be empty.")
 
-    llm = get_llm().with_structured_output(QueryPlan)
     messages = [SystemMessage(QUERY_TRANSLATION_SYSTEM), HumanMessage(question)]
     try:
-        plan = llm.invoke(messages, config=with_step(run_config, "plan_query"))
+        plan = invoke_structured(QueryPlan, messages, run_config, "plan_query")
     except openai.APIError as e:
         raise RuntimeError(
             f"LLM call for query translation failed ({type(e).__name__}): {e}"

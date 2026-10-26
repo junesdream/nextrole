@@ -12,6 +12,7 @@ from nextrole.analysis import AnalysisResult, run_analysis
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.integrations.context7 import fetch_snippet, find_resources
 from nextrole.limits import check_request
+from nextrole.monitoring import log_event
 from nextrole.tools.learning_plan import (
     LearningPlan,
     PlanStep,
@@ -261,6 +262,7 @@ elif analyze:
             plan = get_plan(analysis, cv_text, st.session_state["language"], status)
             status.update(label="Done", state="complete", expanded=False)
     except (RuntimeError, ValueError) as e:
+        log_event("error", step="analysis", error=type(e).__name__)
         st.error(f"Sorry, the analysis failed: {e}")
     else:
         # Result shown on reruns (e.g. opening an expander) without clicking again

@@ -240,3 +240,12 @@ All decisions made by me, 2026-10-20/21.
 - Alternative: Google login via OIDC (external setup), PostgreSQL (needs a server).
 - Learned: "short" was ignored because the base prompt also had a fixed length -> one rule only, preferences at the end of the prompt;
   showing the applied preferences made the problem visible.
+
+## Step 36: Analytics dashboard (H5)
+- What: structured events in logs/events.jsonl (metadata only, user as hash); pure aggregation module analytics.py;
+  page "Analytics" with filters, KPIs, cost/calls per day, latency per step, tool usage, languages, occupations,
+  guard/rate-limit blocks, live updates and RAG quality (A/B/C).
+- Why: Covers Hard 5; shows cost, speed, safety and quality in one place.
+- Alternative: LangSmith or Grafana (external services).
+- Learned: Area charts with one day of data look like a solid block, and stacked bars add up different kinds of latency.
+  Finding: some JobSet ads start with "Here is a rewritten job description..." (generation leftover) -> documented as a limitation.

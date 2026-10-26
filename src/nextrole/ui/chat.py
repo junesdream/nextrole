@@ -9,6 +9,7 @@ from nextrole.agent import run_chat_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
 from nextrole.limits import check_request
+from nextrole.monitoring import log_event
 from nextrole.prompts import applied_preferences
 from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
 
@@ -178,6 +179,7 @@ elif question:
                 status.update(label="Done", state="complete", expanded=False)
         except (RuntimeError, ValueError) as e:
             # Keep the history so the user can try again
+            log_event("error", step="chat", error=type(e).__name__)
             st.error(f"Sorry, something went wrong: {e}")
         else:
             usage = usage_diff(before, tracker.totals())

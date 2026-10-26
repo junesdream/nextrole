@@ -1,6 +1,8 @@
 """Rate limit and session budget checks (pure functions, no Streamlit)."""
+from uuid import uuid4
+
 from nextrole import config
-from nextrole.monitoring import UsageTracker
+from nextrole.monitoring import UsageTracker, log_event, update_event_context
 
 WINDOW_SECONDS = 60
 
@@ -29,6 +31,7 @@ def check_request(
     timestamps is changed in place (old entries removed, now added).
     """
     if not check_budget(tracker):
+        log_event("rate_limit", step="limits", reason="budget")
         # "USD" instead of "$": two "$" signs would render as LaTeX in Streamlit
         return False, (
             f"The session budget of USD {config.SESSION_BUDGET_USD:.2f} is used up "
@@ -36,9 +39,12 @@ def check_request(
         )
     ok, wait = check_rate_limit(timestamps, now)
     if not ok:
+        log_event("rate_limit", step="limits", reason="rate")
         return False, (
             f"Too many requests: max {config.RATE_LIMIT_PER_MINUTE} per minute. "
             f"Please wait {wait:.0f} s."
         )
     timestamps[:] = [t for t in timestamps if now - t < WINDOW_SECONDS] + [now]
+    # Following events of this run belong to this request (Analytics: requests, cost per answer)
+    update_event_context(request_id=uuid4().hex)
     return True, None

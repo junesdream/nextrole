@@ -5,7 +5,13 @@ import streamlit as st
 
 from nextrole import config, users
 from nextrole.limits import check_rate_limit
-from nextrole.monitoring import UsageTracker, logger, setup_logging
+from nextrole.monitoring import (
+    UsageTracker,
+    log_event,
+    logger,
+    set_event_context,
+    setup_logging,
+)
 from nextrole.runtime import has_api_key, use_session
 
 st.set_page_config(page_title="NextRole", page_icon="🧭", layout="wide")
@@ -52,6 +58,7 @@ def auth_box() -> None:
         attempts = st.session_state.setdefault("auth_times", [])
         ok, wait = check_rate_limit(attempts, time.time())
         if not ok:
+            log_event("rate_limit", step="auth", reason="auth")
             st.error(f"Too many attempts. Please wait {wait:.0f} s.")
             return
         attempts.append(time.time())
@@ -127,6 +134,12 @@ show_usage(usage_box)
 
 # Model and key for all LLM calls in this run (also inside the agent's tool threads)
 use_session(st.session_state["model"], st.session_state.get("user_api_key"), st.session_state.get("user_id"))
+# Fresh event context per run (no request_id from an earlier run); occupation of the last analysis if any
+last_analysis = st.session_state.get("analysis")
+set_event_context(
+    language=st.session_state["language"],
+    target_occupation=last_analysis.occupation.occupation if last_analysis else None,
+)
 
 # Page paths are relative to this file
 pages = [
@@ -139,10 +152,11 @@ pages = [
 ]
 if st.session_state.get("user_id"):
     pages.append(st.Page("ui/memory.py", title="My memory"))
+pages.append(st.Page("ui/analytics.py", title="Analytics"))
 page = st.navigation(pages)
 # Header on every page: who is signed in
 st.caption(f"👤 Signed in as {st.session_state['username']}" if st.session_state.get("user_id") else "👤 Guest")
-if not has_api_key() and page.title != "Help":
+if not has_api_key() and page.title not in ("Help", "Analytics"):  # no LLM calls there
     st.error(
         "No OpenRouter API key found. Enter your key in the sidebar under 'API key' "
         "or set OPENROUTER_API_KEY in .env."

@@ -112,6 +112,7 @@ PRICES_PER_1M = {
     "openai/text-embedding-3-small": {"input": 0.02, "output": 0.0},
 }
 LOG_DIR = PROJECT_ROOT / "logs"
+EVENTS_FILE = LOG_DIR / "events.jsonl"  # structured events for the Analytics page (no CV text or chat content)
 
 # --- Accounts & memory (users.py) ---
 USERS_DB = PROJECT_ROOT / "data" / "users.db"  # SQLite, created on first use (*.db is in .gitignore)

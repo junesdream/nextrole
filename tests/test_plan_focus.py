@@ -65,6 +65,18 @@ def make_analysis(missing: list[str] = MISSING) -> AnalysisResult:
     )
 
 
+# Full ad texts by ad_id (instead of the JobSet CSV): ad 883 mentions every missing skill
+AD_TEXTS = {883: "We need JavaScript, HTML, CSS and Git."}
+
+
+@pytest.fixture(autouse=True)
+def ads(monkeypatch) -> dict[int, str]:
+    """Ad texts for the evidence check; a test can change them."""
+    texts = dict(AD_TEXTS)
+    monkeypatch.setattr(learning_plan, "ad_texts", lambda ad_ids: {i: texts[i] for i in ad_ids if i in texts})
+    return texts
+
+
 def fake_plan(skills: list[str]) -> LearningPlan:
     steps = [PlanStep(skill=s, why="ad 883", action="Build", duration_weeks=1, evidence_ad_ids=[883, 999])
              for s in skills]
@@ -218,10 +230,25 @@ def test_missing_skill_is_reported(answer, log):
     ]
 
 
-def test_full_plan_steps_are_not_filtered(answer, log):
+def test_full_plan_drops_steps_that_are_not_missing_skills(answer, log):
     answer(["javascript", "data visualization"])
-    assert skills(create_learning_plan(make_analysis(), "English")) == ["javascript", "data visualization"]
+    assert skills(create_learning_plan(make_analysis(), "English")) == ["javascript"]
+    assert log.warnings == ["dropped plan step 2 of 2: skill is not one of the missing skills"]
+
+
+def test_full_plan_bracketed_duplicate_gets_the_exact_esco_label(answer, log):
+    answer(["Java (java)", "CSS-Gestaltung (CSS)", "Git"])
+    plan = create_learning_plan(make_analysis(["java", "css", "git"]), "Deutsch")
+    assert skills(plan) == ["java", "css", "git"]  # exactly as in gap.missing
     assert log.warnings == []
+
+
+def test_ad_without_the_skill_is_not_evidence(answer, ads):
+    ads[883] = "We need CSS and a portfolio."
+    answer(["css", "git"])  # the fake LLM cites ads 883 and 999 for every step
+    plan = create_learning_plan(make_analysis(), "English")
+    assert [s.evidence_ad_ids for s in plan.steps] == [[883], []]  # 999 is not a job hit; 883 has no "git"
+    assert overview_rows(plan)[1]["Evidence"] == NO_EVIDENCE
 
 
 def test_only_the_first_six_selected_skills_are_planned():

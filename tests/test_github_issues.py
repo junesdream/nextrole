@@ -6,13 +6,16 @@ from pathlib import Path
 
 import httpx
 import pytest
+from langchain_core.messages import AIMessage
 from streamlit.testing.v1 import AppTest
 
-from nextrole import config
+from nextrole import agent, config
 from nextrole.analysis import AnalysisResult
+from nextrole.evaluation.failure_check import FakeChatModel
 from nextrole.integrations import github_issues
 from nextrole.integrations.github_issues import (
     GitHubConfigError,
+    IssueContext,
     create_issue,
     create_issue_safely,
     error_message,
@@ -400,3 +403,138 @@ def test_page_finds_the_issue_of_a_regenerated_translated_plan(configured_page, 
     click(other, "Confirm & create")
     assert len(github.posts) == 1
     assert any("Already exists" in i.value for i in other.info)
+
+
+# --- Chat: the agent drafts, the user confirms ---
+
+def plan_context() -> IssueContext:
+    return IssueContext(
+        target_role=ROLE, occupation=OCCUPATION, steps=tuple(PLAN.steps), gap_skills=("javascript", "git")
+    )
+
+
+def propose(skill: str, answer: str = "Please check the preview below and confirm it.") -> list[AIMessage]:
+    """One coach turn: propose_github_issue, then the answer."""
+    call = {"name": "propose_github_issue", "args": {"skill": skill}, "id": f"call_{skill}"}
+    return [AIMessage(content="", tool_calls=[call]), AIMessage(content=answer)]
+
+
+def test_propose_tool_only_drafts(github):
+    token = agent._issue_context.set(plan_context())
+    try:
+        from_plan = agent.propose_github_issue.invoke({"skill": "JavaScript"})
+        without_step = agent.propose_github_issue.invoke({"skill": "docker"})
+    finally:
+        agent._issue_context.reset(token)
+    # Same title and body as the plan page for this step; the ESCO name from the gap is the key's skill
+    assert from_plan == {
+        "skill": "javascript", "title": "Learn: javascript", "body": issue_body(PLAN.steps[0], ROLE, OCCUPATION),
+    }
+    assert without_step["title"] == "Learn: docker" and "## Goal" in without_step["body"]
+    assert github.requests == []  # no HTTP call
+
+
+def test_agent_has_no_tool_that_creates_issues():
+    names = sorted(t.name for t in agent.TOOLS)
+    assert [n for n in names if "issue" in n or "create" in n or "github" in n] == ["propose_github_issue"]
+    assert agent.propose_github_issue.description.startswith(
+        "Drafts a GitHub issue for a skill. Does not create it; the user must confirm in the UI."
+    )
+    assert not hasattr(agent, "create_issue") and not hasattr(agent, "create_issue_safely")
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch) -> AppTest:
+    """Chat page of a guest with the plan of the plan page; the fake coach proposes an issue in each turn."""
+    monkeypatch.setattr(config, "USERS_DB", tmp_path / "users.db")
+    model = FakeChatModel(messages=iter([*propose("javascript"), *propose("javascript", "Again: check the preview.")]))
+    monkeypatch.setattr(agent, "get_llm", lambda model_id=None: model)
+    at = AppTest.from_file(APP, default_timeout=30)
+    at.session_state["user_api_key"] = "test-key"  # the app needs a key; the fake model never uses it
+    at.session_state["cv_text"] = "Python"
+    at.session_state["target_role"] = ROLE
+    at.run()
+    at.session_state["analysis"] = analysis()
+    at.session_state["learning_plan"] = PLAN.model_copy(deep=True)
+    at.switch_page("ui/chat.py").run()
+    assert not at.exception, at.exception
+    return at
+
+
+def ask(at: AppTest, question: str = "Create a GitHub issue for javascript") -> None:
+    at.chat_input[0].set_value(question).run()
+    assert not at.exception, at.exception
+
+
+def proposals(at: AppTest) -> list[dict]:
+    return [p for m in at.session_state["messages"] for p in m.get("issue_proposals", [])]
+
+
+def confirm_buttons(at: AppTest) -> list:
+    return [b for b in at.button if b.label == "Confirm & create"]
+
+
+def test_chat_shows_the_draft_without_an_api_call(github, chat):
+    ask(chat)
+    [proposal] = proposals(chat)
+    assert proposal["key"] == KEY  # same key as the plan page issue of this step
+    assert chat.text_input(key=f"chat_gh_title_{proposal['id']}").value == "Learn: javascript"
+    assert "## Evidence\nad 918" in chat.text_area(key=f"chat_gh_body_{proposal['id']}").value
+    assert github.requests == []
+
+    # The form survives reruns and the next turn (the draft is part of the answer in the history)
+    chat.run()
+    ask(chat, "And again?")
+    assert len(confirm_buttons(chat)) == 2 and github.requests == []
+
+
+def test_chat_confirm_creates_exactly_one_issue(github, chat):
+    ask(chat)
+    [proposal] = proposals(chat)
+    chat.text_input(key=f"chat_gh_title_{proposal['id']}").set_value("Learn JavaScript basics")
+    click(chat, "Confirm & create")
+
+    [post] = github.posts
+    assert json.loads(post.content)["title"] == "Learn JavaScript basics"  # the corrected title
+    url = f"https://github.com/{REPO}/issues/1"
+    assert any(url in s.value and "created" in s.value for s in chat.success)
+    assert confirm_buttons(chat) == []
+
+    chat.run()  # later reruns: still one issue, the link stays
+    assert len(github.posts) == 1 and any(url in s.value for s in chat.success)
+
+
+def test_chat_double_confirm_gives_one_issue(github, chat):
+    ask(chat)
+    [proposal] = proposals(chat)
+    # The first confirm is still running (guard set by its callback); the second click must not start another
+    chat.session_state["chat_issue_pending"] = {KEY: {"id": proposal["id"], "started": time.time()}}
+    click(chat, "Confirm & create")
+    assert len(github.posts) == 1
+
+    # A second draft of the same skill (next turn) finds the issue instead of creating another
+    ask(chat, "Create it again")
+    click(chat, "Confirm & create")
+    assert len(github.posts) == 1
+    assert any("Already exists" in i.value and f"{REPO}/issues/1" in i.value for i in chat.info)
+
+
+def test_chat_finds_the_issue_of_the_plan_page(github, chat, tmp_path):
+    plan_page = open_page(tmp_path)
+    preview(plan_page)
+    click(plan_page, "Confirm & create")
+    assert len(github.posts) == 1
+
+    ask(chat)
+    click(chat, "Confirm & create")
+    assert len(github.posts) == 1
+    assert any("Already exists" in i.value and f"{REPO}/issues/1" in i.value for i in chat.info)
+
+
+def test_chat_missing_token_drafts_but_disables_confirm(chat, monkeypatch):
+    monkeypatch.setattr(config, "GITHUB_TOKEN", None)
+    ask(chat)
+    assert len(proposals(chat)) == 1  # the tool still drafts
+    [button] = confirm_buttons(chat)
+    assert button.disabled
+    assert any("GitHub issues are off" in i.value for i in chat.info)

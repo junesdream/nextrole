@@ -1,5 +1,6 @@
 """Chat page: talk to the career coach agent about the saved profile."""
 import time
+import uuid
 from datetime import date
 
 import streamlit as st
@@ -8,14 +9,20 @@ from nextrole import config, users
 from nextrole.agent import run_chat_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
+from nextrole.integrations import github_issues
 from nextrole.limits import check_request
-from nextrole.monitoring import log_event
+from nextrole.monitoring import log_event, user_hash
 from nextrole.prompts import applied_preferences
 from nextrole.resilience import is_tool_error
+from nextrole.runtime import current_user_id
 from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
+ISSUE_TOOL = "propose_github_issue"
+# A confirm older than this counts as finished (e.g. the run was stopped): the button works again.
+# Safe: a second create finds the issue by its key instead of creating a duplicate.
+ISSUE_PENDING_S = config.TOOL_TIMEOUT_S + 5
 
 
 def build_agent_messages(history: list[dict]) -> list[dict]:
@@ -117,6 +124,129 @@ def show_details(tool_calls: list[dict]) -> None:
                 st.caption(s["snippet"])
 
 
+def issue_context() -> github_issues.IssueContext:
+    """Target role and the learning plan of the Skill gap & plan page, if that plan is for this target role."""
+    role = st.session_state["target_role"]
+    analysis = st.session_state.get("analysis")
+    plan = st.session_state.get("learning_plan")
+    # Duck-typed: a plan cached before a code reload (old class) still counts; no plan or a failed run is None
+    if getattr(plan, "steps", None) is None or analysis is None or (
+        analysis.target_role.strip().lower() != role.strip().lower()
+    ):
+        return github_issues.IssueContext(target_role=role)
+    # The analysis the plan was made for, as on the plan page: matched occupation or one selected in the chart
+    occupation = st.session_state.get("plan_occupation")
+    if occupation and occupation != analysis.occupation.occupation:
+        analysis = st.session_state.get("occupation_cache", {}).get(occupation, analysis)
+    return github_issues.IssueContext(
+        target_role=analysis.target_role,
+        occupation=analysis.occupation.occupation,
+        steps=tuple(plan.steps),
+        gap_skills=(*analysis.gap.missing, *analysis.gap.optional_missing),
+    )
+
+
+def issue_proposals(tool_calls: list[dict], target_role: str) -> list[dict]:
+    """Drafts of propose_github_issue in one answer, one per issue key; "id" names the preview form.
+
+    Key = user + target role + skill, the same as for the issue of this skill on the plan page.
+    """
+    proposals: dict[str, dict] = {}
+    for call in tool_calls:
+        draft = call["result"]
+        if call["name"] != ISSUE_TOOL or not isinstance(draft, dict) or is_tool_error(draft):
+            continue
+        key = github_issues.idempotency_key(user_hash(current_user_id()), target_role, draft["skill"])
+        proposals.setdefault(key, {**draft, "key": key, "id": uuid.uuid4().hex[:12]})
+    return list(proposals.values())
+
+
+def issue_pending(key: str) -> dict | None:
+    """{"id", "started"} while a confirmed create of this issue runs (double-click guard), else None."""
+    entry = st.session_state.get("chat_issue_pending", {}).get(key)
+    return entry if entry is not None and time.time() - entry["started"] < ISSUE_PENDING_S else None
+
+
+def confirm_issue(proposal_id: str, key: str) -> None:
+    # Form callback. A second click while a create of this issue runs (or after it finished) is ignored
+    if issue_pending(key) or proposal_id in st.session_state.get("chat_issues", {}):
+        return
+    st.session_state.setdefault("chat_issue_pending", {})[key] = {"id": proposal_id, "started": time.time()}
+
+
+def cancel_issue(proposal_id: str) -> None:
+    st.session_state.setdefault("chat_issue_cancelled", set()).add(proposal_id)
+    st.session_state.get("chat_issue_errors", {}).pop(proposal_id, None)
+
+
+def finish_issue(proposal: dict, result: github_issues.GitHubIssue | dict) -> None:
+    """Store the result in the session (before any further UI call, so a stopped run loses nothing)."""
+    st.session_state.get("chat_issue_pending", {}).pop(proposal["key"], None)
+    errors = st.session_state.setdefault("chat_issue_errors", {})
+    if is_tool_error(result):
+        errors[proposal["id"]] = result  # the preview stays open: the user can fix the text or retry
+        return
+    errors.pop(proposal["id"], None)
+    st.session_state.setdefault("chat_issues", {})[proposal["id"]] = result.model_dump()
+
+
+def show_issue_proposal(proposal: dict) -> None:
+    """Issue drafted by the agent: preview (editable) -> confirm -> issue link. Nothing is sent before the confirm.
+
+    The draft is part of the answer in the history, its state is in the session (by proposal id),
+    so the form stays through reruns and a chat retry.
+    """
+    proposal_id, key = proposal["id"], proposal["key"]
+    issue = st.session_state.get("chat_issues", {}).get(proposal_id)
+    if issue is not None:
+        link = f"[#{issue['number']} {issue['title']}]({issue['url']})"
+        if issue["created"]:
+            st.success(f"GitHub issue created: {link}")
+        else:
+            st.info(f"Already exists: {link} (nothing new was created)")
+        return
+    if proposal_id in st.session_state.get("chat_issue_cancelled", set()):
+        st.caption(f"GitHub issue for {proposal['skill']} cancelled.")
+        return
+
+    configured = github_issues.is_configured()
+    pending = issue_pending(key)
+    with st.form(f"chat_gh_form_{proposal_id}"):
+        st.markdown("**GitHub issue preview** (nothing is sent before you confirm)")
+        st.text_input("Title", value=proposal["title"], key=f"chat_gh_title_{proposal_id}")
+        st.text_area("Body (Markdown)", value=proposal["body"], height=280, key=f"chat_gh_body_{proposal_id}")
+        cols = st.columns(2)
+        cols[0].form_submit_button(
+            "Confirm & create", type="primary", on_click=confirm_issue, args=(proposal_id, key),
+            disabled=not configured or pending is not None,
+        )
+        cols[1].form_submit_button("Cancel", on_click=cancel_issue, args=(proposal_id,), disabled=pending is not None)
+    if not configured:
+        st.info("GitHub issues are off: set GITHUB_TOKEN and GITHUB_REPO in .env to create this issue.")
+        return
+
+    # Only the form whose confirm started the create runs it; another draft of the same issue waits
+    if pending is None or pending["id"] != proposal_id:
+        error = st.session_state.get("chat_issue_errors", {}).get(proposal_id)
+        if error:
+            st.error(f"Could not create the issue: {github_issues.error_message(error)}")
+            if not error["retryable"]:
+                st.caption("Retrying will not help until the GitHub settings or the text are fixed.")
+        return
+
+    title = st.session_state[f"chat_gh_title_{proposal_id}"].strip() or proposal["title"]
+    body = st.session_state[f"chat_gh_body_{proposal_id}"]
+    with st.spinner("Creating GitHub issue..."):
+        result = github_issues.create_issue_safely(title, body, key)
+    finish_issue(proposal, result)
+    st.rerun()  # show the link (or the error) with the buttons enabled again
+
+
+def show_issue_proposals(message: dict) -> None:
+    for proposal in message.get("issue_proposals", []):
+        show_issue_proposal(proposal)
+
+
 st.title("Chat")
 
 require_profile()
@@ -147,6 +277,7 @@ for index, message in enumerate(history):
                 retry_question = next(m["content"] for m in reversed(history[:index]) if m["role"] == "user")
                 log_event("retry", step="chat", trigger="user",
                           tools=[e["tool"] for e in failed_tools(message["tool_calls"])])
+            show_issue_proposals(message)
         show_details(message.get("tool_calls", []))
 
 # Example questions while the chat is empty; a click sends the question
@@ -191,11 +322,13 @@ elif question:
                 user_id = st.session_state.get("user_id")
                 # Read every turn, so a preference saved in the last answer applies now
                 preferences = users.get_memories(user_id) if user_id else None
+                context = issue_context()
                 events = run_chat_stream(
                     build_agent_messages(history),
                     st.session_state["language"],
                     run_config={"callbacks": [tracker]},
                     preferences=preferences,
+                    issue_context=context,
                 )
                 for event in events:
                     if event["type"] == "tool_start":
@@ -226,12 +359,14 @@ elif question:
             message = {
                 "role": "assistant", "content": answer, "tool_calls": tool_calls, "usage": usage, "preferences": applied,
                 "fallback_models": fallback_models,
+                "issue_proposals": issue_proposals(tool_calls, context.target_role),
             }
             st.markdown(answer)
             usage_caption(usage)
             preferences_caption(applied)
             history.append(message)
             show_recovery(message, len(history) - 1, st.empty())
+            show_issue_proposals(message)
             show_details(tool_calls)
             saved = [c for c in tool_calls if c["name"] == "remember_preference"
                      and isinstance(c["result"], dict) and c["result"].get("saved")]

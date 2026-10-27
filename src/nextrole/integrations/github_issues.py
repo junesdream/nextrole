@@ -11,6 +11,8 @@ config.GITHUB_REPO ("owner/name"), both from .env. The token is only sent as a h
 import hashlib
 import re
 import threading
+from collections.abc import Iterable
+from dataclasses import dataclass
 from time import perf_counter
 
 import httpx
@@ -27,6 +29,8 @@ MARKER = "<!-- nextrole-key: {key} -->"
 KEY_CHARS = 16  # hex chars of the sha256 hash
 MAX_PAGES = 10  # pages of 100 "nextrole" issues searched for the marker
 _REPO = re.compile(r"[\w.-]+/[\w.-]+")
+# Step name in a translated full plan: "Translated name (ESCO name)"
+_ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
 
 TRANSPORT: httpx.BaseTransport | None = None  # tests: httpx.MockTransport (no real API calls)
 
@@ -41,6 +45,24 @@ class GitHubIssue(BaseModel):
     url: str      # html_url, for the "Open issue" link
     title: str
     created: bool  # False: the issue already existed (found by its key)
+
+
+class IssueDraft(BaseModel):
+    """Issue proposed in the chat; nothing is sent before the user confirms it."""
+
+    skill: str  # ESCO name if the skill is in the gap: part of the idempotency key
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
+class IssueContext:
+    """What a chat draft can use: the target role and, if there is one, the current learning plan."""
+
+    target_role: str
+    occupation: str | None = None
+    steps: tuple[PlanStep, ...] = ()
+    gap_skills: tuple[str, ...] = ()  # missing + optional missing skills of the analysis the plan was made for
 
 
 class GitHubConfigError(ValueError):
@@ -69,6 +91,25 @@ def idempotency_key(user: str, target_role: str, skill: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:KEY_CHARS]
 
 
+def esco_skill(name: str, gap_skills: Iterable[str]) -> str:
+    """ESCO name of a skill from the skill gap (data, not the LLM's wording).
+
+    Matches the whole name or, in a translated full plan, the ESCO name in brackets
+    ("Feuilles de style (CSS)" -> "css"); the name itself for a skill that is not in the gap.
+    """
+    gap = {_normalize(s): s for s in gap_skills}
+    names = [name]
+    if match := _ESCO_IN_BRACKETS.search(name):
+        names.append(match.group(1))
+    return next((gap[_normalize(n)] for n in names if _normalize(n) in gap), name)
+
+
+def find_step(skill: str, context: IssueContext) -> PlanStep | None:
+    """First plan step for this skill (same ESCO name or same step name), or None."""
+    wanted = _normalize(esco_skill(skill, context.gap_skills))
+    return next((s for s in context.steps if _normalize(esco_skill(s.skill, context.gap_skills)) == wanted), None)
+
+
 def issue_title(step: PlanStep) -> str:
     return f"Learn: {step.skill}"
 
@@ -95,6 +136,42 @@ def issue_body(step: PlanStep, target_role: str, occupation: str) -> str:
         "_Created with NextRole from a learning plan step._",
     ]
     return "\n".join(lines)
+
+
+def skill_body(skill: str, target_role: str) -> str:
+    """Short Markdown body for a skill without a learning plan step."""
+    lines = [
+        *([f"**Target role:** {target_role}", ""] if target_role else []),
+        "## Goal",
+        f"Learn {skill} and show it in a small project.",
+        "",
+        "## Deliverables",
+        f"- [ ] Small project that uses {skill}",
+        "- [ ] Short notes on what you learned",
+        "",
+        "_Drafted with NextRole in the chat (no learning plan step for this skill)._",
+    ]
+    return "\n".join(lines)
+
+
+def draft_issue(skill: str, context: IssueContext) -> IssueDraft:
+    """Draft for the chat, no API call: title and body of the matching plan step (as on the plan page),
+    else a short draft from the skill."""
+    if not skill.strip():
+        raise ValueError("No skill given for the issue.")
+    step = find_step(skill, context)
+    if step is None:
+        name = skill.strip()
+        return IssueDraft(
+            skill=esco_skill(name, context.gap_skills),
+            title=f"Learn: {name}",
+            body=skill_body(name, context.target_role),
+        )
+    return IssueDraft(
+        skill=esco_skill(step.skill, context.gap_skills),
+        title=issue_title(step),
+        body=issue_body(step, context.target_role, context.occupation or ""),
+    )
 
 
 def error_message(error: dict) -> str:

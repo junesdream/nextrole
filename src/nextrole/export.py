@@ -9,6 +9,7 @@ from fpdf import FPDF
 from nextrole import config
 from nextrole.analysis import AnalysisResult
 from nextrole.tools.learning_plan import LearningPlan, step_deliverables
+from nextrole.tools.occupation import match_hits
 
 ROLE_NAMES = {"user": "You", "assistant": "NextRole"}
 
@@ -97,7 +98,7 @@ def plan_to_pdf(plan: LearningPlan, analysis: AnalysisResult) -> bytes:
     paragraph(f"Target role: {analysis.target_role}")
     paragraph(
         f"Matched occupation: {analysis.occupation.occupation} "
-        f"(match score {analysis.occupation.match_score:.0%})"
+        f"(occupation match {analysis.occupation.match_score:.0%}: {match_hits(analysis.occupation)})"
     )
     pdf.ln(4)
     paragraph(plan.summary)

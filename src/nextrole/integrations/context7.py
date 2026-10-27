@@ -36,6 +36,8 @@ NOT_FOUND_TEXT = "No libraries found"  # resolve-library-id answers with a tool 
 _LIBRARY_ID = re.compile(r"Context7-compatible library ID:\s*(\S+)")
 _TITLE = re.compile(r"Title:\s*(.+)")
 _CODE_BLOCK = re.compile(r"```.*?(?:```|$)", re.DOTALL)  # also a block cut off at the end
+_MD_ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|>~])")  # "\." -> "."
+_MD_BOLD = re.compile(r"\*{2,}")  # "**bold**" markers and stray "****"
 
 
 class LibraryChoice(BaseModel):
@@ -118,10 +120,11 @@ def parse_candidates(libraries: str, limit: int = config.CONTEXT7_MAX_CANDIDATES
 
 
 def plain_text(docs: str, limit: int = config.CONTEXT7_SNIPPET_CHARS) -> str:
-    """First `limit` chars of the docs without code blocks, source lines, separators and '#'."""
+    """First `limit` chars of the docs without code blocks, source lines, separators, '#', bold markers
+    and markdown escapes."""
     lines = []
     for line in _CODE_BLOCK.sub("", docs).splitlines():
-        line = line.strip().lstrip("#").strip()
+        line = _MD_BOLD.sub("", _MD_ESCAPE.sub(r"\1", line)).strip().lstrip("#").strip()
         if line and not line.startswith("Source:") and set(line) != {"-"}:
             lines.append(line)
     return "\n".join(lines)[:limit].strip()

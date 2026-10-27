@@ -1,12 +1,15 @@
 """Tool: create a prioritized learning plan from an analysis (LLM, structured output)."""
 import json
+import re
 
 import openai
+import pandas as pd
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
+from nextrole import config
 from nextrole.analysis import AnalysisResult
 from nextrole.monitoring import logger
 from nextrole.prompts import LEARNING_PLAN_FOCUS_SYSTEM, LEARNING_PLAN_SYSTEM
@@ -17,6 +20,8 @@ MAX_FOCUS_SKILLS = 6  # a plan has at most 6 steps (see the prompts)
 STEP = "create_learning_plan"
 MAX_DELIVERABLES = 5  # the prompts ask for 2-5
 NO_EVIDENCE = "no supporting ad"
+# Full plan in another language: "Translated name (ESCO name)"; also a duplicate like "Java (java)"
+_ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
 
 
 def _require_deliverables(schema: dict) -> None:
@@ -88,20 +93,43 @@ def _norm(skill: str) -> str:
     return skill.strip().casefold()
 
 
-def keep_focus_steps(plan: LearningPlan, skills: list[str]) -> LearningPlan:
-    """Only one step per planned skill (case-insensitive, trimmed); extra, translated or repeated steps are dropped."""
+def _step_label(skill: str, by_name: dict[str, str]) -> str | None:
+    """Exact label for a step's skill: the whole name, or the ESCO name in trailing brackets
+    ("Web-Programmierung (web programming)", "Java (java)"). None if neither is a planned skill."""
+    names = [skill]
+    if match := _ESCO_IN_BRACKETS.search(skill):
+        names.append(match.group(1))
+    return next((by_name[_norm(n)] for n in names if _norm(n) in by_name), None)
+
+
+def keep_plan_steps(plan: LearningPlan, skills: list[str], kind: str = "selected") -> LearningPlan:
+    """One step per planned skill, named exactly as in skills (case-insensitive, trimmed, ESCO name in brackets);
+    extra, translated-only or repeated steps are dropped. kind names the skills in the log ("selected", "missing")."""
     by_name = {_norm(s): s for s in skills}
     kept, seen = [], set()
     for i, step in enumerate(plan.steps, 1):
-        name = _norm(step.skill)
-        if name not in by_name or name in seen:
+        label = _step_label(step.skill, by_name)
+        if label is None or label in seen:
             # Position only: the step text is LLM output
-            reason = "repeats a selected skill" if name in seen else "skill is not one of the selected skills"
+            reason = f"repeats a {kind} skill" if label in seen else f"skill is not one of the {kind} skills"
             logger.warning("dropped plan step %d of %d: %s", i, len(plan.steps), reason, extra={"step": STEP})
             continue
-        seen.add(name)
-        kept.append(step.model_copy(update={"skill": by_name[name]}))  # the name exactly as selected
+        seen.add(label)
+        kept.append(step.model_copy(update={"skill": label}))
     return plan.model_copy(update={"steps": kept})
+
+
+def ad_texts(ad_ids: set[int]) -> dict[int, str]:
+    """Full JobSet ad texts by ad_id (row index in config.JOBSET_CSV, as in the ingest)."""
+    if not ad_ids:
+        return {}
+    ads = pd.read_csv(config.JOBSET_CSV, usecols=["job_ad"])["job_ad"]
+    return {i: str(ads[i]) for i in ad_ids if i in ads.index}
+
+
+def supported_ad_ids(skill: str, ad_ids: list[int], texts: dict[int, str]) -> list[int]:
+    """The ad_ids whose ad text contains the skill label (case-insensitive). Only filters, never adds."""
+    return [i for i in ad_ids if i in texts and _norm(skill) in texts[i].casefold()]
 
 
 def unplanned_skills(plan: LearningPlan, skills: list[str]) -> list[str]:
@@ -141,7 +169,9 @@ def create_learning_plan(
 ) -> LearningPlan:
     """Plan for all missing skills, or only for focus_skills (a selection of analysis.gap.missing).
 
-    A focused plan keeps only one step per planned skill; see unplanned_skills for skills the LLM left out.
+    Every plan keeps only one step per planned skill, named exactly as in the gap (focused: the selected skills,
+    full: gap.missing); see unplanned_skills for skills the LLM left out. A step keeps an ad_id as evidence only
+    if that ad's text contains the skill.
     """
     data = plan_input(analysis, focus_skills)
     system = LEARNING_PLAN_FOCUS_SYSTEM if focus_skills else LEARNING_PLAN_SYSTEM
@@ -157,11 +187,15 @@ def create_learning_plan(
             f"LLM call for the learning plan failed ({type(e).__name__}): {e}"
         ) from e
 
-    # Drop ad_ids the LLM made up (not in the job hits)
-    known = {h.ad_id for h in analysis.jobs.hits}
-    for step in plan.steps:
-        step.evidence_ad_ids = [i for i in step.evidence_ad_ids if i in known]
-        step.deliverables = [d.strip() for d in step.deliverables if d.strip()][:MAX_DELIVERABLES]
     if focus_skills:
-        plan = keep_focus_steps(plan, data["missing_required"])
+        plan = keep_plan_steps(plan, data["missing_required"])
+    else:
+        plan = keep_plan_steps(plan, analysis.gap.missing, kind="missing")
+
+    # Drop ad_ids the LLM made up (not in the job hits) and ads that do not mention the skill
+    known = {h.ad_id for h in analysis.jobs.hits if h.ad_id is not None}
+    texts = ad_texts(known & {i for step in plan.steps for i in step.evidence_ad_ids})
+    for step in plan.steps:
+        step.evidence_ad_ids = supported_ad_ids(step.skill, [i for i in step.evidence_ad_ids if i in known], texts)
+        step.deliverables = [d.strip() for d in step.deliverables if d.strip()][:MAX_DELIVERABLES]
     return plan

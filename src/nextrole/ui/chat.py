@@ -54,7 +54,7 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
                 "source": hit.get("source", "JobSet"),
                 "url": hit.get("url"),
                 "title": hit.get("title"),
-                "esco_label": hit["esco_label"],
+                "esco_label": hit.get("esco_label"),
                 "score": hit["score"],
                 "snippet": text[:SNIPPET_CHARS],
             })
@@ -118,9 +118,9 @@ def show_details(tool_calls: list[dict]) -> None:
         with st.expander("Sources"):
             for s in sources:
                 name = f"[{s['title']}]({s['url']})" if s["source"] == "Arbeitnow" else f"Ad {s['ad_id']}"
-                st.markdown(
-                    f"**{s['source']}** · {name} · {s['esco_label']} · {config.SCORE_LABEL} {s['score']:.3f}"
-                )
+                # A live ad shows an occupation only if one was assigned
+                label = f" · {s['esco_label']}" if s["esco_label"] else ""
+                st.markdown(f"**{s['source']}** · {name}{label} · {config.SCORE_LABEL} {s['score']:.3f}")
                 st.caption(s["snippet"])
 
 

@@ -2,6 +2,7 @@
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.pipeline.live_update import strip_html
 from nextrole.rag import retriever
 from nextrole.rag.hybrid import hybrid_search
 
@@ -13,17 +14,21 @@ class JobHit(BaseModel):
     or the RRF score (bigger = better) with hybrid search (config.USE_HYBRID_FOR_ANALYSIS)."""
 
     ad_id: int | None = None  # row index in the JobSet CSV; None for live ads
-    esco_label: str
+    esco_label: str | None = None  # None for a live ad without an assigned occupation
     score: float      # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)
-    snippet: str      # first SNIPPET_CHARS chars of the ad
+    snippet: str      # first SNIPPET_CHARS chars of the ad (live ads: plain text, no HTML)
     source: str = "JobSet"    # "JobSet" or "Arbeitnow"
     url: str | None = None    # live ads only
     title: str | None = None  # live ads only
 
 
+def is_live(metadata: dict) -> bool:
+    return metadata.get("source") == "arbeitnow"
+
+
 def source_fields(metadata: dict) -> dict:
     """ad_id / source / url / title of a job ad document (JobSet or live Arbeitnow ad)."""
-    if metadata.get("source") == "arbeitnow":
+    if is_live(metadata):
         return {"ad_id": None, "source": "Arbeitnow", "url": metadata.get("url"), "title": metadata.get("title")}
     return {"ad_id": int(metadata["ad_id"]), "source": "JobSet"}
 
@@ -31,6 +36,23 @@ def source_fields(metadata: dict) -> dict:
 def hit_key(metadata: dict) -> str | int:
     """One hit per ad: slug for live ads, ad_id for JobSet."""
     return metadata.get("slug") or int(metadata["ad_id"])
+
+
+def make_hit(doc, score: float) -> JobHit | None:
+    """JobHit of a search result; None for a live ad above config.LIVE_MAX_DISTANCE.
+
+    The cut-off applies to vector distances only (hybrid search gives RRF scores, bigger = better).
+    """
+    live = is_live(doc.metadata)
+    if live and not config.USE_HYBRID_FOR_ANALYSIS and score > config.LIVE_MAX_DISTANCE:
+        return None
+    text = strip_html(doc.page_content) if live else doc.page_content
+    return JobHit(
+        esco_label=(doc.metadata.get("esco_label") or None) if live else doc.metadata["esco_label"],
+        score=float(score),
+        snippet=text[:SNIPPET_CHARS],
+        **source_fields(doc.metadata),
+    )
 
 
 class JobSearchResult(BaseModel):
@@ -46,7 +68,8 @@ def search_job_postings(
     k: int = 5,
     include_live: bool = False,
 ) -> JobSearchResult:
-    """include_live: also return the top k live Arbeitnow ads (config.COLLECTION_LIVE) after the JobSet hits.
+    """include_live: also return the top k live Arbeitnow ads (config.COLLECTION_LIVE) after the JobSet hits,
+    without those above config.LIVE_MAX_DISTANCE.
 
     Each collection keeps its own top k: scores are not comparable across them (short synthetic English
     JobSet ads vs. long real ads, often in German), so a merged ranking would bury the live ads.
@@ -64,14 +87,12 @@ def search_job_postings(
         seen: set[str | int] = set()
         for doc, score in search(name, role.strip(), k, metadata_filter=metadata_filter):
             key = hit_key(doc.metadata)
-            if key not in seen:
-                seen.add(key)
-                hits.append(JobHit(
-                    esco_label=doc.metadata["esco_label"],
-                    score=float(score),
-                    snippet=doc.page_content[:SNIPPET_CHARS],
-                    **source_fields(doc.metadata),
-                ))
+            if key in seen:
+                continue
+            seen.add(key)
+            hit = make_hit(doc, score)
+            if hit is not None:
+                hits.append(hit)
     return JobSearchResult(query=role, hits=hits)
 
 

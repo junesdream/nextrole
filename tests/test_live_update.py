@@ -217,7 +217,7 @@ def test_job_search_include_live_adds_live_hits_with_source_and_url(monkeypatch)
     jobset = [(Document(page_content="Synthetic ad", metadata={"ad_id": 7, "esco_label": "Software developers"}), 0.6)]
     live = [(Document(page_content="Echte Anzeige", metadata={
         "source": "arbeitnow", "slug": "a", "title": "Backend Developer", "url": "https://www.arbeitnow.com/jobs/a",
-        "esco_label": "Software developers"}), 1.1)]
+        "esco_label": "Software developers"}), 0.9)]
     by_collection = {config.COLLECTION_JOBS_AGENT: jobset, config.COLLECTION_LIVE: live}
     monkeypatch.setattr(config, "USE_HYBRID_FOR_ANALYSIS", False)
     monkeypatch.setattr(job_search.retriever, "search", lambda name, query, k, metadata_filter=None: by_collection[name])
@@ -231,6 +231,51 @@ def test_job_search_include_live_adds_live_hits_with_source_and_url(monkeypatch)
         ("JobSet", 7, None), ("Arbeitnow", None, "https://www.arbeitnow.com/jobs/a"),
     ]
     assert hits[1].title == "Backend Developer"
+
+
+def live_doc(slug: str, text: str, **metadata):
+    from langchain_core.documents import Document
+
+    return Document(page_content=text, metadata={
+        "source": "arbeitnow", "slug": slug, "title": "Developer", "url": f"https://www.arbeitnow.com/jobs/{slug}",
+        **metadata,
+    })
+
+
+@pytest.fixture
+def live_search(monkeypatch):
+    """search_job_postings with fake results: no JobSet hits, the given live hits (no embeddings)."""
+    from nextrole.tools import job_search
+
+    def run(live: list) -> list:
+        by_collection = {config.COLLECTION_JOBS_AGENT: [], config.COLLECTION_LIVE: live}
+        monkeypatch.setattr(config, "USE_HYBRID_FOR_ANALYSIS", False)
+        monkeypatch.setattr(
+            job_search.retriever, "search", lambda name, query, k, metadata_filter=None: by_collection[name]
+        )
+        return job_search.search_job_postings("Developer", include_live=True).hits
+    return run
+
+
+def test_live_hit_above_the_distance_threshold_is_dropped(live_search, monkeypatch):
+    monkeypatch.setattr(config, "LIVE_MAX_DISTANCE", 1.0)
+    hits = live_search([
+        (live_doc("near", "Near", esco_label="Software developers"), 0.8),
+        (live_doc("edge", "Edge", esco_label="Software developers"), 1.0),
+        (live_doc("far", "Far", esco_label="Software developers"), 1.2),
+    ])
+    assert [h.url.rsplit("/", 1)[1] for h in hits] == ["near", "edge"]
+
+
+def test_live_snippet_has_no_html(live_search):
+    hits = live_search([(live_doc("a", "<p>Python &amp; SQL</p><ul><li>Remote</li></ul>",
+                                  esco_label="Software developers"), 0.5)])
+    assert hits[0].snippet == "Python & SQL\nRemote"
+
+
+def test_live_hit_without_occupation_has_no_label(live_search):
+    hits = live_search([(live_doc("a", "Ad"), 0.5), (live_doc("b", "Ad", esco_label="Software developers"), 0.5)])
+    assert [h.esco_label for h in hits] == [None, "Software developers"]
 
 
 def test_volatile_fields_and_promo_line_do_not_count_as_change(collections, monkeypatch):

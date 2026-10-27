@@ -402,3 +402,25 @@ the app, not the README).
 
 **Learned:** Testing the app as a new user finds problems the unit tests
 cannot see: outdated help, misleading labels, raw markdown.
+
+## Step 45: Fixes from the full app test (part B: plan, evidence, sources, chat)
+
+**What:** The full learning plan uses the same Python validation as the
+focused plan: every step gets the exact ESCO label (no "Java (java)"),
+steps for skills that are not missing are dropped. An ad_id stays as
+evidence only if the ad text contains the skill. Live ads above
+LIVE_MAX_DISTANCE (config.py, 1.0) are dropped, HTML is stripped from
+their snippets. The chat prompt bases learning advice on the skill gap and
+cites sources. README findings extended (ESCO marketing skills, JobSet
+placeholders, digest without seniority, scheduler worker).
+
+**Why:** The full app test showed duplicated skill names (also in PDF and
+GitHub issue titles), the same 5 ads as evidence for every step,
+unrelated live ads with raw HTML, and chat advice not based on the gap.
+
+**Alternative:** Fix only the prompts (not reliable); hide evidence
+entirely (less transparent).
+
+**Learned:** Validate LLM output in code, not only in the prompt.
+Honest "no supporting ad" is better than evidence that does not support
+the step.

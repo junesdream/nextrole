@@ -85,6 +85,7 @@ LIVE_IT_KEYWORDS = [
 ]
 LIVE_VOTE_K = 20  # closest JobSet ads (job_postings_full) for the esco_label majority vote
 LIVE_EMBED_CHARS = 8000  # ad text cut before embedding (stays below the embedding token limit)
+LIVE_MAX_DISTANCE = 1.0  # search_job_postings: live hits with a larger vector distance are dropped (start value)
 
 # --- Scheduler (pipeline/scheduler.py) ---
 SCHEDULE_FILE = PROJECT_ROOT / "data" / "schedule.json"  # written by the UI

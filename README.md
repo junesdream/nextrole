@@ -467,6 +467,10 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Speed:** an analysis takes some time, mostly two LLM calls (coverage check and learning plan); the duration of each step is shown live, and the same profile again is instant within the session.
 - **Synthetic data:** JobSet ads are generated, so skill shares are indicative, not real market statistics.
 - **Generation leftovers in JobSet:** some ads start with "Here is a rewritten job description..."; one ad contained only that line (removed by the 200-char minimum), others remain.
+- **Placeholders in JobSet:** some ads contain template placeholders like "[Insert Salary]" (6 ads), "[Insert Date]" or "[Insert Location]".
+- **ESCO lists marketing skills for "Web and multimedia developers":** e.g. "social media marketing techniques" and "plan digital marketing" appear in many of its ads, so they can show up in a web developer's gap.
+- **The live digest matches by role, not by seniority:** new live ads are matched to the target role by vector distance (≤ 1.25); there is no seniority filter, so a junior gets senior ads too.
+- **The scheduler worker needs a second terminal:** scheduled live updates run only while `uv run python -m nextrole.pipeline.scheduler` runs next to the app.
 - **Regex guard:** it only catches known patterns; new phrasings rely on the system prompt layer.
 - **Hybrid search is not always better:** it helps keyword queries ("SAP R3", "PHP") but had lower context recall for natural-language questions (0.50 vs. 0.75) → analysis and plan keep vector search.
 - **Arbeitnow promo line:** Arbeitnow appends a rotating promo line, so every ad looked "updated" → content hash over normalized title, company, location and description without the promo line.

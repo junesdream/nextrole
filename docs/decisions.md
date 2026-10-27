@@ -361,3 +361,25 @@ skill, stored as a hidden marker in the issue body and checked before every
 create. The first key depended on plan content, so a regenerated plan would
 have created a duplicate; after the fix a new analysis showed "Already
 exists: #3". A double-click guard in session_state covers the same session.
+
+## Step 43: Oleg challenge 10 (part B) – chat agent proposes, user confirms
+
+**What:** New agent tool propose_github_issue(skill) only drafts an issue
+(title, body from the matching plan step or a short draft) and makes no
+HTTP call. The chat shows a preview form under the answer; "Confirm &
+create" calls the same create_issue as the plan page, with the same
+idempotency key (user + target role + skill). The agent has no tool that
+creates issues. Without GITHUB_TOKEN the draft works, confirm is disabled.
+
+**Why:** Oleg challenge 10 says a *tool* changes an external system; the
+agent may prepare the change, but only the user's click executes it
+(human-in-the-loop).
+
+**Alternative:** Give the agent a create tool and ask for confirmation in
+text ("yes" in chat) – an LLM could call it without a real confirmation.
+
+**Learned:** One shared create path keeps the duplicate protection
+consistent: asking the chat for "java" returned "Already exists: #3",
+the issue created on the plan page. A new skill with an edited title
+created #5.
+

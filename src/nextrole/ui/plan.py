@@ -366,16 +366,8 @@ def step_resources(i: int, step: PlanStep) -> None:
 
 
 def issue_skill(step: PlanStep, analysis: AnalysisResult) -> str:
-    """ESCO name of the step's skill from the skill gap (data, not the LLM's wording of the step).
-
-    Matches the whole step name or, in a translated full plan, the ESCO name in brackets
-    ("Feuilles de style (CSS)" -> "css"); the step name only for a skill that is not in the gap.
-    """
-    gap = {s.strip().lower(): s for s in [*analysis.gap.missing, *analysis.gap.optional_missing]}
-    names = [step.skill]
-    if match := _ESCO_IN_BRACKETS.search(step.skill):
-        names.append(match.group(1))
-    return next((gap[n.strip().lower()] for n in names if n.strip().lower() in gap), step.skill)
+    """ESCO name of the step's skill from the skill gap; the chat drafts use the same matching (same key)."""
+    return github_issues.esco_skill(step.skill, [*analysis.gap.missing, *analysis.gap.optional_missing])
 
 
 def issue_key(step: PlanStep, made_for: AnalysisResult) -> str:

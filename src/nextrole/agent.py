@@ -2,6 +2,7 @@
 import functools
 import json
 from collections.abc import Callable, Iterator
+from contextvars import ContextVar
 
 import openai
 from langchain.agents import create_agent
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 
 from nextrole import config, users
 from nextrole.analysis import gap_with_coverage
+from nextrole.integrations.github_issues import IssueContext, draft_issue
 from nextrole.monitoring import UsageTracker, logger, with_step
 from nextrole.prompts import CAREER_COACH_SYSTEM, preferences_block
 from nextrole.rag.query_translation import QueryPlan, multi_query_search
@@ -26,6 +28,10 @@ from nextrole.tools.job_search import source_fields
 from nextrole.tools.occupation import (
     get_occupation_requirements as _get_occupation_requirements,
 )
+
+# Target role and current learning plan for propose_github_issue; set per turn by run_chat / run_chat_stream.
+# A context variable reaches the tool threads, st.session_state does not.
+_issue_context: ContextVar[IssueContext | None] = ContextVar("issue_context", default=None)
 
 
 class KnowledgeHit(BaseModel):
@@ -181,6 +187,18 @@ def remember_preference(key: str, value: str) -> dict:
     return {"saved": True, "key": memory.key, "value": memory.value}
 
 
+@tool
+@resilient
+def propose_github_issue(skill: str) -> dict:
+    """Drafts a GitHub issue for a skill. Does not create it; the user must confirm in the UI.
+
+    Args:
+        skill: The skill to learn, ideally its ESCO name (e.g. from compute_skill_gap or the learning plan).
+    """
+    return draft_issue(skill, _issue_context.get() or IssueContext(target_role="")).model_dump()
+
+
+# No tool creates issues: only the user's confirm in the UI does (github_issues.create_issue)
 TOOLS = [
     extract_skills,
     map_to_esco,
@@ -189,6 +207,7 @@ TOOLS = [
     search_job_postings,
     search_knowledge,
     remember_preference,
+    propose_github_issue,
 ]
 
 
@@ -229,8 +248,10 @@ def run_chat(
     language: str,
     run_config: RunnableConfig | None = None,
     preferences: dict[str, str] | None = None,
+    issue_context: IssueContext | None = None,
 ) -> dict:
     """Run one agent turn. messages: [{"role": "user"|"assistant", "content": str}, ...]."""
+    _issue_context.set(issue_context)
     agent = build_agent(language, preferences)
     report = start_report()
     logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
@@ -262,6 +283,7 @@ def run_chat_stream(
     language: str,
     run_config: RunnableConfig | None = None,
     preferences: dict[str, str] | None = None,
+    issue_context: IssueContext | None = None,
 ) -> Iterator[dict]:
     """Run one agent turn and yield events while it runs (for the UI).
 
@@ -271,7 +293,9 @@ def run_chat_stream(
             {"type": "fallback", "models"} at the end if the fallback model answered (part of) the turn.
     A failed tool has a result {"status": "error", "tool", "reason", "retryable"}.
     preferences: saved preferences of the logged-in user (None for guests).
+    issue_context: target role and current learning plan for propose_github_issue drafts.
     """
+    _issue_context.set(issue_context)
     agent = build_agent(language, preferences)
     report = start_report()  # filled by the model calls of this turn, also in tool threads
     logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})

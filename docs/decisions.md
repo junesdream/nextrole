@@ -383,3 +383,22 @@ consistent: asking the chat for "java" returned "Already exists: #3",
 the issue created on the plan page. A new skill with an edited title
 created #5.
 
+## Step 44: Fixes from the full app test (part A: UI and texts)
+
+**What:** Help page describes all pages in sidebar order (incl. login,
+focused plan, click-to-compare chart, Context7, GitHub issues); sidebar
+order matches Help; privacy text mentions "Remember my CV"; Profile CV
+status updates right after saving; "Match score" renamed to "Occupation
+match" with "N of M search hits" tooltip (page and PDF); Context7 snippet
+cleaned of markdown escapes; Context7 panel closes after "Add to plan";
+latency chart axis in seconds.
+
+**Why:** A full test as a new user ("reviewer") showed outdated or
+misleading texts; "Match score" looked like skill coverage but measures
+how sure the occupation match is.
+
+**Alternative:** Leave texts and explain in the README only (users read
+the app, not the README).
+
+**Learned:** Testing the app as a new user finds problems the unit tests
+cannot see: outdated help, misleading labels, raw markdown.

@@ -158,8 +158,8 @@ set_event_context(
 pages = [
     st.Page("ui/help.py", title="Help"),
     st.Page("ui/profile.py", title="Profile"),
-    st.Page("ui/chat.py", title="Chat"),
     st.Page("ui/plan.py", title="Skill gap & plan"),
+    st.Page("ui/chat.py", title="Chat"),
     st.Page("ui/knowledge.py", title="Knowledge base"),
     st.Page("ui/updates.py", title="Live updates"),
 ]

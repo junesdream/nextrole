@@ -33,6 +33,12 @@ def majority_vote(labels: list[str]) -> tuple[str, float, Counter]:
     return label, label_votes / len(labels), votes
 
 
+def match_hits(requirements: OccupationRequirements) -> str:
+    """Explains the occupation match: "N of M search hits for your target role belong to this occupation"."""
+    hits = requirements.votes.get(requirements.occupation, 0)
+    return f"{hits} of {sum(requirements.votes.values())} search hits for your target role belong to this occupation"
+
+
 def get_occupation_requirements(role: str) -> OccupationRequirements:
     if not role or not role.strip():
         raise ValueError("Role must not be empty.")

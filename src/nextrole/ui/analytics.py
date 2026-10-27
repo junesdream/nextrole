@@ -151,7 +151,7 @@ else:
         .mark_bar(**BAR)
         .encode(
             # Side by side per kind (yOffset), not stacked: a step can be an LLM call and an analysis step
-            x=alt.X("avg_s:Q", title="Average seconds", stack=None),
+            x=alt.X("avg_s:Q", title="Average latency (seconds)", stack=None),
             y=alt.Y("step:N", sort="-x", title=None),
             yOffset=alt.YOffset("kind:N", sort=kinds),
             color=alt.Color("kind:N", scale=color_scale(kinds), title="Kind", legend=alt.Legend(orient="top")),

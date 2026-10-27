@@ -36,6 +36,7 @@ from nextrole.tools.learning_plan import (
     step_deliverables,
     unplanned_skills,
 )
+from nextrole.tools.occupation import match_hits
 from nextrole.ui import require_profile
 
 NICE_TO_HAVE_TOP = 15
@@ -311,6 +312,9 @@ def step_resources(i: int, step: PlanStep) -> None:
     # Proposals and excerpts survive reruns (radio choice, link text); key = step number + skill
     proposals = st.session_state.setdefault("context7_proposals", {})
     key = f"{i}:{step.skill}"
+    added = st.session_state.get("context7_added", {}).pop(key, None)
+    if added:
+        st.success(f"Added to plan: {added}")
     if st.button("Find learning resources (Context7)", key=f"c7_find_{key}"):
         # Mapping the skill to a library is an LLM call -> same limits as other requests
         ok, reason = check_request(
@@ -361,7 +365,10 @@ def step_resources(i: int, step: PlanStep) -> None:
         if st.button("Add to plan", key=f"c7_add_{key}"):
             resource = {"title": title.strip() or chosen.title, "url": chosen.url, "library": chosen.title}
             if add_resource(step, resource):
-                st.rerun()  # show the new resource in the list above
+                # Close the panel; the next run shows the new resource above and a short confirmation
+                proposals.pop(key, None)
+                st.session_state.setdefault("context7_added", {})[key] = resource["title"]
+                st.rerun()
             st.info("This resource is already in the plan.")
 
 
@@ -498,8 +505,7 @@ def show_results(analysis: AnalysisResult, plan: LearningPlan, stale: bool) -> N
 
     gap = shown.gap
     cols = st.columns(4)
-    cols[0].metric("Match score", f"{shown.occupation.match_score:.0%}",
-                   help="Share of the search hits for your target role.")
+    cols[0].metric("Occupation match", f"{shown.occupation.match_score:.0%}", help=match_hits(shown.occupation))
     cols[1].metric("Skills you have", len(gap.have))
     cols[2].metric("Missing (required)", len(gap.missing))
     cols[3].metric("Missing (nice to have)", len(gap.optional_missing))

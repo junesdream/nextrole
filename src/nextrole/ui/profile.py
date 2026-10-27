@@ -55,10 +55,8 @@ if user_id:
         help="Opt-in: the CV text is saved in the local NextRole database until you untick this "
         "or delete it on 'My memory'. Unticked: a saved CV is deleted.",
     )
-    st.caption(
-        "Your account has a stored CV; it is loaded automatically after login."
-        if stored_cv else "No CV is stored in your account."
-    )
+    # Filled after "Save profile" below, so it shows the state after this save
+    cv_status = st.empty()
 
 if st.button("Save profile", type="primary"):
     # Collect all problems so the user sees them at once
@@ -92,3 +90,9 @@ if st.button("Save profile", type="primary"):
         ))
         preview = st.session_state["cv_text"][:PREVIEW_CHARS]
         st.text(preview + ("..." if len(st.session_state["cv_text"]) > PREVIEW_CHARS else ""))
+
+if user_id:
+    cv_status.caption(
+        "Your account has a stored CV; it is loaded automatically after login."
+        if users.has_stored_cv(user_id) else "No CV is stored in your account."
+    )

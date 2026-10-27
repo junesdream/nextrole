@@ -15,6 +15,7 @@ from nextrole.integrations.context7 import (
     LibraryChoice,
     fetch_snippet,
     find_resources,
+    plain_text,
     skill_to_library,
 )
 from nextrole.tools import cv_skills
@@ -171,6 +172,11 @@ def test_snippet_is_plain_text_without_code(fake_client):
         assert noise not in docs.snippet
     # Only the chosen library is fetched
     assert client.calls == [(DOCS_TOOL, {"libraryId": "/w3c/html", "query": "Getting started with HTML"})]
+
+
+def test_snippet_has_no_markdown_escapes_or_bold_markers():
+    docs = "**Install** the package\\. Run `npm i` \\(once\\)\\.\n****\nUse \\-\\-save\\!"
+    assert plain_text(docs) == "Install the package. Run `npm i` (once).\nUse --save!"
 
 
 def test_timeout_becomes_error_status(monkeypatch):

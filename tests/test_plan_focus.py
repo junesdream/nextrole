@@ -596,7 +596,9 @@ def test_click_shows_the_gap_of_the_clicked_occupation(chart_page, requirement_c
     assert f"Compared with: {OTHER} (selected)" in subheaders(chart_page)
     assert metric(chart_page, "Missing (required)") == "1"
     assert metric(chart_page, "Skills you have") == "1"
-    assert metric(chart_page, "Match score") == "25%"
+    assert metric(chart_page, "Occupation match") == "25%"
+    match = next(m for m in chart_page.metric if m.label == "Occupation match")
+    assert match.help == "4 of 16 search hits for your target role belong to this occupation"
     assert table(chart_page, f"missing_select:{OTHER}") == ["java"]
     assert requirement_calls == [OTHER]
 

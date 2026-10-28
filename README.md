@@ -232,6 +232,19 @@ flowchart TD
 | `config.py` | Paths, models, languages, thresholds, limits and `.env` settings |
 | `evaluation/` | `language_check.py`, `security_check.py`, `failure_check.py`, `rag_eval.py`: repeatable checks that write reports to `docs/` |
 
+### Message roles
+
+Every LLM call keeps the roles separate:
+
+| Role | Content | Where |
+|---|---|---|
+| `system` | Instructions and rules (from `prompts.py`), plus validated user preferences marked as user data | `agent.py` → `create_agent(system_prompt=build_system_prompt(...))` |
+| `user` | The user's question; the CV only in the first user message, never in the system prompt | `ui/chat.py` (chat history) |
+| `assistant` | The agent's answers, stored in the chat history for follow-up questions | `ui/chat.py` |
+| `tool` | Tool results (`ToolMessage`), which the agent reads before it answers | `agent.py` |
+
+Single LLM calls (skill extraction, query translation, coverage check, learning plan, Context7) always use a separate `SystemMessage` and `HumanMessage`.
+
 ---
 
 ## 🚀 Getting Started

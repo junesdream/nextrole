@@ -1,11 +1,10 @@
 """Load the JobSet dataset, keep IT and IT-related occupations, save as CSV."""
-from pathlib import Path
-
 from datasets import load_dataset
 
 from nextrole import config
 
-OUT_DIR = Path("data/processed")
+# Absolute path from config, so the script works from any folder
+OUT_DIR = config.DATA_PROCESSED
 OUT_FILE = OUT_DIR / "jobset_it.csv"
 
 # ISCO-08 codes chosen on 21.10.2026 (see docs / project plan, "Entscheidungen")

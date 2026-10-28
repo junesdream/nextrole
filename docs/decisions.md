@@ -424,3 +424,10 @@ entirely (less transparent).
 **Learned:** Validate LLM output in code, not only in the prompt.
 Honest "no supporting ad" is better than evidence that does not support
 the step.
+
+## Step 46: Clean-up after self-review
+
+**What:** Removed the uv scaffolding (placeholder description in pyproject.toml, "Hello from nextrole!" entry point), made data_prep.py use config.DATA_PROCESSED, and corrected the knowledge-base default in docs/rag-evaluation.md.
+**Why:** A reviewer-style analysis of the repo found these leftovers. They make the project look unfinished, and the relative path broke the ingest when the script ran from another folder.
+**Alternative:** Leave them as they are. Rejected, because they are small and easy to fix.
+**Learned:** A self-review with fresh eyes finds problems that daily work hides.

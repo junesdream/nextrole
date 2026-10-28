@@ -55,8 +55,9 @@ Why (interpretation): a full ad contains its whole skill list in one document, w
   This covers `search_job_postings`, `search_knowledge` and the majority vote in `get_occupation_requirements`.
   Reason: A has clearly higher context_precision (0.94 vs. 0.70) and context_recall (0.75 vs. 0.49),
   so the LLM gets more of the skills it needs from 4 results; with full ads every ad counts as exactly one vote.
-- **Knowledge base search keeps B (chunks 1000/200) as default**, with the "Compare chunking A/B" checkbox
-  to show both side by side.
+- **Knowledge base search keeps B (chunks 1000/200, collection `job_postings`) as the default collection**,
+  searched with hybrid search by default (see "Hybrid search (C)" below), with the "Compare chunking A/B"
+  checkbox to show A and B side by side.
 - **Trade-off:** B had the better top-1 hit_rate (0.62 vs. 0.50) and slightly higher faithfulness (0.96 vs. 0.94).
   With 8 questions, one question is 12.5 points, so the hit_rate difference is one question.
 - Sources and the learning plan still show ad_id, occupation and a snippet (first 300 chars of the ad).

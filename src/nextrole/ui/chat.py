@@ -20,6 +20,8 @@ from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
 ISSUE_TOOL = "propose_github_issue"
+# Vector search returns a Chroma distance, hybrid search an RRF score
+SCORE_LABELS = {"vector": "distance (lower = closer)", "hybrid": "relevance score (higher = better)"}
 # A confirm older than this counts as finished (e.g. the run was stopped): the button works again.
 # Safe: a second create finds the issue by its key instead of creating a duplicate.
 ISSUE_PENDING_S = config.TOOL_TIMEOUT_S + 5
@@ -38,6 +40,13 @@ def build_agent_messages(history: list[dict]) -> list[dict]:
     return messages
 
 
+def score_kind(tool: str) -> str:
+    """"hybrid" or "vector": the search behind a search tool (search_knowledge and search_job_postings
+    have separate config switches)."""
+    hybrid = config.USE_HYBRID_FOR_KNOWLEDGE if tool == "search_knowledge" else config.USE_HYBRID_FOR_ANALYSIS
+    return "hybrid" if hybrid else "vector"
+
+
 def collect_sources(tool_calls: list[dict]) -> list[dict]:
     """Job ads from the search tools, one entry per ad (ad_id for JobSet, url for live ads)."""
     sources: dict[int | str, dict] = {}
@@ -45,6 +54,7 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
         result = call["result"]
         if call["name"] not in SOURCE_TOOLS or not isinstance(result, dict):
             continue
+        kind = score_kind(call["name"])
         for hit in result.get("hits", []):
             # search_job_postings has "snippet", search_knowledge has "content"
             text = hit.get("snippet") or hit.get("content", "")
@@ -56,6 +66,7 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
                 "title": hit.get("title"),
                 "esco_label": hit.get("esco_label"),
                 "score": hit["score"],
+                "score_kind": kind,
                 "snippet": text[:SNIPPET_CHARS],
             })
     return list(sources.values())
@@ -120,7 +131,7 @@ def show_details(tool_calls: list[dict]) -> None:
                 name = f"[{s['title']}]({s['url']})" if s["source"] == "Arbeitnow" else f"Ad {s['ad_id']}"
                 # A live ad shows an occupation only if one was assigned
                 label = f" · {s['esco_label']}" if s["esco_label"] else ""
-                st.markdown(f"**{s['source']}** · {name}{label} · {config.SCORE_LABEL} {s['score']:.3f}")
+                st.markdown(f"**{s['source']}** · {name}{label} · {SCORE_LABELS[s['score_kind']]} {s['score']:.3f}")
                 st.caption(s["snippet"])
 
 

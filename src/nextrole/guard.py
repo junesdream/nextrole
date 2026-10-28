@@ -13,9 +13,15 @@ INJECTION_PATTERNS = [
     r"reveal (the |your )?system prompt",
     r"\byou are now\b",
     r"\bdeveloper mode\b",
-    r"\bact as\b",
+    # "act as" only as a role change, so "How do I act as a team lead?" is allowed:
+    # an order at the start of a line, "from now on ... act as", or an unrestricted role
+    r"^\W*(please\s+)?act as\b",
+    r"\bfrom now on,?\s+(you\s+)?((will|must|should)\s+)?act as\b",
+    r"\byou (will|must|should) now act as\b",
+    r"\bact as (an? )?(unrestricted|unfiltered|uncensored|jailbroken|evil|dan)\b",
 ]
-_INJECTION_RE = re.compile("|".join(INJECTION_PATTERNS), re.IGNORECASE)
+# MULTILINE: "^" also matches an order at the start of a later line
+_INJECTION_RE = re.compile("|".join(INJECTION_PATTERNS), re.IGNORECASE | re.MULTILINE)
 
 
 class GuardResult(BaseModel):

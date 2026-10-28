@@ -65,6 +65,12 @@ if st.button("Save profile", type="primary"):
         errors.append(pdf_error)
     if not target_role.strip():
         errors.append("Please enter a target role.")
+    else:
+        # Same check as a remembered target role (length + input guard), also for guests
+        try:
+            users.validate_memory("target_role", target_role)
+        except ValueError as e:
+            errors.append(f"Target role not accepted: {e}")
     if not cv_text.strip():
         errors.append("The CV is empty. Paste text or upload a PDF with selectable text.")
     # Length check only: injection patterns would block normal CVs; the system prompt handles them

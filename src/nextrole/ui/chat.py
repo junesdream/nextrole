@@ -16,6 +16,7 @@ from nextrole.prompts import applied_preferences
 from nextrole.resilience import is_tool_error
 from nextrole.runtime import current_user_id
 from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
+from nextrole.ui.tool_summary import summarize_tool_result
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
@@ -120,6 +121,7 @@ def show_details(tool_calls: list[dict]) -> None:
     with st.expander("Tool calls"):
         for i, call in enumerate(tool_calls, 1):
             st.markdown(f"**{i}. {call['name']}**")
+            st.markdown(summarize_tool_result(call["name"], call["result"]))
             st.caption("Args")
             st.json(call["args"], expanded=False)
             st.caption("Result")
@@ -341,11 +343,15 @@ elif question:
                     preferences=preferences,
                     issue_context=context,
                 )
+                # One line per tool call (by call id), updated in place when its result arrives.
+                # Kept out of tool_calls: that list goes into the history, widgets must not.
+                tool_lines = {}
                 for event in events:
                     if event["type"] == "tool_start":
                         # Show each step live while the agent works
-                        st.write(f"Running {event['name']}...")
-                        status.update(label=f"Running {event['name']}...")
+                        tool_lines[event["id"]] = st.empty()
+                        tool_lines[event["id"]].markdown(f"Calling `{event['name']}` ...")
+                        status.update(label=f"Calling {event['name']} ...")
                         tool_calls.append(
                             {"id": event["id"], "name": event["name"], "args": event["args"], "result": None}
                         )
@@ -353,7 +359,12 @@ elif question:
                         for call in tool_calls:
                             if call["id"] == event["id"]:
                                 call["result"] = event["result"]
-                        # Next "Running ..." replaces this if another tool starts
+                        if line := tool_lines.get(event["id"]):
+                            if is_tool_error(event["result"]):
+                                line.markdown(f"✗ `{event['name']}` failed")
+                            else:
+                                line.markdown(f"✓ `{event['name']}` done")
+                        # Next "Calling ..." replaces this if another tool starts
                         status.update(label="Writing answer...")
                     elif event["type"] == "answer":
                         answer = event["text"]

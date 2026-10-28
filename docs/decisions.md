@@ -438,3 +438,10 @@ the step.
 **Why:** The guard blocked normal questions like "How do I act as a team lead?", the Sources box called hybrid scores "distance" although higher means better, and the guest target role went into prompts without any check.
 **Alternative:** Remove the "act as" pattern completely. Rejected, because role-change injections are a real risk.
 **Learned:** Security rules need tests for false positives too, not only for attacks.
+
+## Step 48: Visible tool calling in the chat
+
+**What:** The chat shows a live status box while the agent works ("✓ extract_skills done", ...). Under the answer, each tool call has one readable summary line (for example "→ 11 missing skills, 7 skills you already have") above the raw Args/Result JSON. Added unit tests for summarize_tool_result.
+**Why:** In the pre-review, JTL could not see the tool calling process in the app. Before, it was only visible as collapsed JSON.
+**Alternative:** Only explain the JSON in the demo. Rejected, because the process should be visible without opening the code.
+**Learned:** A feature is only useful in a review if the reviewer can see it in the app.

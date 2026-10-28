@@ -445,3 +445,10 @@ the step.
 **Why:** In the pre-review, JTL could not see the tool calling process in the app. Before, it was only visible as collapsed JSON.
 **Alternative:** Only explain the JSON in the demo. Rejected, because the process should be visible without opening the code.
 **Learned:** A feature is only useful in a review if the reviewer can see it in the app.
+
+## Step 49: Unit tests for the RAG core
+
+**What:** Added tests/test_rag_core.py with 22 tests for retriever.search, plan_query and multi_query_search, hybrid_search, the occupation vote and map_to_esco. They use fakes, so they need no API key and no Chroma database.
+**Why:** The self-review showed that the RAG core, the main topic of Sprint 2, had almost no unit tests. Its quality was only shown by reports from scripts run by hand.
+**Alternative:** Rely on the RAGAs evaluation only. Rejected, because it checks answer quality, not whether each function works correctly.
+**Learned:** Evaluation and unit tests check different things; a RAG app needs both.

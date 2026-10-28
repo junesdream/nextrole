@@ -1,7 +1,7 @@
 [project]
 name = "nextrole"
 version = "0.1.0"
-description = "Add your description here"
+description = "RAG career coach for career changers into IT: CV skills, ESCO skill gap and an evidence-backed learning plan"
 readme = "README.md"
 authors = [
     { name = "junesdream", email = "norisori@gmail.com" }
@@ -26,9 +26,6 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "streamlit>=1.66.1",
 ]
-
-[project.scripts]
-nextrole = "nextrole:main"
 
 [build-system]
 requires = ["uv_build>=0.12.17,<0.13.0"]

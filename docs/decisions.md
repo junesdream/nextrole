@@ -431,3 +431,10 @@ the step.
 **Why:** A reviewer-style analysis of the repo found these leftovers. They make the project look unfinished, and the relative path broke the ingest when the script ran from another folder.
 **Alternative:** Leave them as they are. Rejected, because they are small and easy to fix.
 **Learned:** A self-review with fresh eyes finds problems that daily work hides.
+
+## Step 47: Fixes from the self-review (guard, sources, target role)
+
+**What:** Narrowed the "act as" guard pattern to real role-change injections, showed the correct score label per source (distance for vector search, relevance score for hybrid search), and validated the guest target role with a length limit and the guard. Added tests for all three.
+**Why:** The guard blocked normal questions like "How do I act as a team lead?", the Sources box called hybrid scores "distance" although higher means better, and the guest target role went into prompts without any check.
+**Alternative:** Remove the "act as" pattern completely. Rejected, because role-change injections are a real risk.
+**Learned:** Security rules need tests for false positives too, not only for attacks.

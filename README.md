@@ -498,6 +498,7 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Some dependencies point the wrong way:** `tools/occupation.py` and `tools/job_search.py` import helpers from the pipeline scripts (`parse_skills`, `strip_html`), and the shared LLM client (`get_llm`, `invoke_structured`) lives in `tools/cv_skills.py`. Moving them to a shared module would make the dependencies cleaner.
 - **The RAG evaluation is small and judges itself:** it uses only 8 questions, and the same model answers and judges. Strategy A (full ads) was chosen for answer quality (context precision 0.94, context recall 0.75), although its top-1 hit rate is lower (0.50 vs. 0.62 for chunks). The language tests ran on the chunked collection `job_postings`, not on `job_postings_full`, which the agent uses.
 - **Large plan page, full CV in every chat turn:** `ui/plan.py` has about 700 lines (analysis, chart, plan, Context7 and GitHub issues in one page), and the chat sends the whole CV with every turn, which costs tokens.
+- **Context7 suggestions can be off-topic** (for example clang-uml, a C++ tool, for object-oriented modelling), because an LLM maps the skill to a library. That is why the user chooses and confirms the library before "Add to plan".
 
 ---
 

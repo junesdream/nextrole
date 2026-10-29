@@ -459,3 +459,10 @@ the step.
 **Why:** Previews were cut in the middle of a word without any sign, which looked like a bug.
 **Alternative:** Put the function in ui/. Rejected, because tools must not import from the UI layer.
 **Learned:** Shared helpers belong in a neutral module, not in one of the layers that use them.
+
+## Step 51: Context7 UX fixes
+
+**What:** The Context7 options show the library title without a URL; when several libraries have the same title, the library id is shown as inline code so they can be told apart (library_labels in integrations/context7.py). The snippet ends at a whole word with "…", and "Add to plan" shows a message that the link was added to Resources.
+**Why:** While testing the app as a user, the URLs in the options looked like links but only selected the option. After removing them, libraries with the same title had identical labels, and Streamlit stores a radio choice by its label, so every click selected the same library.
+**Alternative:** Keep the URLs in the labels. Rejected, because they look clickable but are not.
+**Learned:** Testing the app as a normal user finds problems that unit tests cannot see, and a UI fix can create a new bug.

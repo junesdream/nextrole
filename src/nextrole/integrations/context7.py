@@ -9,6 +9,7 @@ Flow: skill -> library name (LLM, or "none") -> up to 3 candidates -> user picks
 import asyncio
 import logging
 import re
+from collections import Counter
 from collections.abc import Awaitable, Callable
 from time import perf_counter
 from typing import Literal
@@ -152,6 +153,17 @@ def _log(skill: str, status: str, start: float, detail: str, error: str | None) 
         skill, status, detail, perf_counter() - start, f" error={error}" if error else "",
         extra={"step": "context7"},
     )
+
+
+def library_labels(candidates: list[LibraryCandidate]) -> dict[str, str]:
+    """Radio label per library id, in candidate order: the title, plus the id as inline code if another
+    library has the same title. Streamlit stores a radio choice as its label, so two equal labels would
+    always select the same library (and show its excerpt)."""
+    titles = Counter(c.title for c in {c.library_id: c for c in candidates}.values())
+    labels: dict[str, str] = {}
+    for c in candidates:
+        labels.setdefault(c.library_id, c.title if titles[c.title] == 1 else f"{c.title} · `{c.library_id}`")
+    return labels
 
 
 def find_resources(

@@ -10,6 +10,7 @@ from nextrole.limits import check_request
 from nextrole.monitoring import log_event
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
+from nextrole.text_utils import shorten_preview
 
 COLLECTIONS = [
     config.COLLECTION_JOBS,
@@ -50,7 +51,11 @@ def show_hits(hits: list, hybrid: bool) -> None:
     for doc, score in hits:
         with st.container(border=True):
             st.markdown(f"**{hit_label(doc.metadata)}** · score {score:.3f}")
-            st.caption(doc.page_content[:SNIPPET_CHARS])
+            preview, shortened = shorten_preview(doc.page_content, SNIPPET_CHARS)
+            st.caption(preview)
+            if shortened:
+                with st.expander("Show full text"):
+                    st.caption(doc.page_content)
 
 
 def hit_label(metadata: dict) -> str:

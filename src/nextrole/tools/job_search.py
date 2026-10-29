@@ -5,6 +5,7 @@ from nextrole import config
 from nextrole.pipeline.live_update import strip_html
 from nextrole.rag import retriever
 from nextrole.rag.hybrid import hybrid_search
+from nextrole.text_utils import shorten_preview
 
 SNIPPET_CHARS = 300
 
@@ -16,7 +17,7 @@ class JobHit(BaseModel):
     ad_id: int | None = None  # row index in the JobSet CSV; None for live ads
     esco_label: str | None = None  # None for a live ad without an assigned occupation
     score: float      # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)
-    snippet: str      # first SNIPPET_CHARS chars of the ad (live ads: plain text, no HTML)
+    snippet: str      # ad start, at most SNIPPET_CHARS chars, ends at a word + "…" (live ads: plain text, no HTML)
     source: str = "JobSet"    # "JobSet" or "Arbeitnow"
     url: str | None = None    # live ads only
     title: str | None = None  # live ads only
@@ -50,7 +51,7 @@ def make_hit(doc, score: float) -> JobHit | None:
     return JobHit(
         esco_label=(doc.metadata.get("esco_label") or None) if live else doc.metadata["esco_label"],
         score=float(score),
-        snippet=text[:SNIPPET_CHARS],
+        snippet=shorten_preview(text, SNIPPET_CHARS)[0],
         **source_fields(doc.metadata),
     )
 

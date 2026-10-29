@@ -452,3 +452,10 @@ the step.
 **Why:** The self-review showed that the RAG core, the main topic of Sprint 2, had almost no unit tests. Its quality was only shown by reports from scripts run by hand.
 **Alternative:** Rely on the RAGAs evaluation only. Rejected, because it checks answer quality, not whether each function works correctly.
 **Learned:** Evaluation and unit tests check different things; a RAG app needs both.
+
+## Step 50: Readable previews
+
+**What:** Previews on the knowledge-base page and in the chat sources now end at a whole word with "…", with a "Show full text" expander where the full text is available. The shared function shorten_preview lives in src/nextrole/text_utils.py, so tools and UI can both use it; job_search.py uses it too.
+**Why:** Previews were cut in the middle of a word without any sign, which looked like a bug.
+**Alternative:** Put the function in ui/. Rejected, because tools must not import from the UI layer.
+**Learned:** Shared helpers belong in a neutral module, not in one of the layers that use them.

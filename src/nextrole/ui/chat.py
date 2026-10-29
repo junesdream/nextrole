@@ -15,6 +15,7 @@ from nextrole.monitoring import log_event, user_hash
 from nextrole.prompts import applied_preferences
 from nextrole.resilience import is_tool_error
 from nextrole.runtime import current_user_id
+from nextrole.text_utils import shorten_preview
 from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
 from nextrole.ui.tool_summary import summarize_tool_result
 
@@ -59,6 +60,7 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
         for hit in result.get("hits", []):
             # search_job_postings has "snippet", search_knowledge has "content"
             text = hit.get("snippet") or hit.get("content", "")
+            snippet, shortened = shorten_preview(text, SNIPPET_CHARS)
             key = hit.get("url") if hit.get("source") == "Arbeitnow" else hit["ad_id"]
             sources.setdefault(key, {
                 "ad_id": hit.get("ad_id"),
@@ -68,7 +70,9 @@ def collect_sources(tool_calls: list[dict]) -> list[dict]:
                 "esco_label": hit.get("esco_label"),
                 "score": hit["score"],
                 "score_kind": kind,
-                "snippet": text[:SNIPPET_CHARS],
+                "snippet": snippet,
+                "shortened": shortened,
+                "text": text,
             })
     return list(sources.values())
 
@@ -135,6 +139,9 @@ def show_details(tool_calls: list[dict]) -> None:
                 label = f" · {s['esco_label']}" if s["esco_label"] else ""
                 st.markdown(f"**{s['source']}** · {name}{label} · {SCORE_LABELS[s['score_kind']]} {s['score']:.3f}")
                 st.caption(s["snippet"])
+                if s["shortened"]:
+                    with st.expander("Show full text"):
+                        st.caption(s["text"])
 
 
 def issue_context() -> github_issues.IssueContext:

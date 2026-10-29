@@ -17,11 +17,12 @@ from nextrole.analysis import (
 )
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.integrations import github_issues
-from nextrole.integrations.context7 import fetch_snippet, find_resources
+from nextrole.integrations.context7 import fetch_snippet, find_resources, library_labels
 from nextrole.limits import check_request
 from nextrole.monitoring import log_event, user_hash
 from nextrole.resilience import call_tool, is_tool_error
 from nextrole.runtime import current_user_id
+from nextrole.text_utils import shorten_preview
 from nextrole.tools.learning_plan import (
     MAX_FOCUS_SKILLS,
     LearningPlan,
@@ -314,7 +315,7 @@ def step_resources(i: int, step: PlanStep) -> None:
     key = f"{i}:{step.skill}"
     added = st.session_state.get("context7_added", {}).pop(key, None)
     if added:
-        st.success(f"Added to plan: {added}")
+        st.success(f"Added '{added}' to Resources above.")
     if st.button("Find learning resources (Context7)", key=f"c7_find_{key}"):
         # Mapping the skill to a library is an LLM call -> same limits as other requests
         ok, reason = check_request(
@@ -340,10 +341,12 @@ def step_resources(i: int, step: PlanStep) -> None:
 
     with st.container(border=True):
         by_id = {c.library_id: c for c in proposal.candidates}
+        labels = library_labels(proposal.candidates)
         chosen = by_id[st.radio(
             f"Context7 libraries for **{proposal.library_name}**",
-            list(by_id),
-            format_func=lambda library_id: f"{by_id[library_id].title} – {by_id[library_id].url}",
+            list(labels),
+            # No URL: in a radio label it looks like a link but only selects the option
+            format_func=labels.get,
             key=f"c7_choice_{key}",
         )]
         st.markdown(f"[Open {chosen.title} on Context7]({chosen.url})")
@@ -357,7 +360,9 @@ def step_resources(i: int, step: PlanStep) -> None:
         if docs.error:
             st.warning(f"Could not load the docs excerpt: {docs.error}")
         elif docs.snippet:
-            st.text(docs.snippet)
+            # context7.plain_text already cut it hard at CONTEXT7_SNIPPET_CHARS: one char less marks such a
+            # cut text as shortened, so it ends at a whole word with "…"
+            st.text(shorten_preview(docs.snippet, config.CONTEXT7_SNIPPET_CHARS - 1)[0])
 
         title = st.text_input(
             "Link text", value=f"{chosen.title} docs", key=f"c7_title_{key}_{chosen.library_id}"

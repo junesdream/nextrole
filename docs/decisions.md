@@ -466,3 +466,20 @@ the step.
 **Why:** While testing the app as a user, the URLs in the options looked like links but only selected the option. After removing them, libraries with the same title had identical labels, and Streamlit stores a radio choice by its label, so every click selected the same library.
 **Alternative:** Keep the URLs in the labels. Rejected, because they look clickable but are not.
 **Learned:** Testing the app as a normal user finds problems that unit tests cannot see, and a UI fix can create a new bug.
+
+## Step 52: Compare CV with a specific job ad (chat)
+
+**What:** A new agent tool `compare_with_job_ad` compares the CV with one job ad that the user pastes into the chat or attaches as PDF/TXT. Only the chat has this feature; the Skill gap & plan page is unchanged.
+- **Input:** an attached file becomes "<question>\n\nJob ad (from <file>):\n<text>"; without a question a default question is used. The chat shows the question and the ad in a "Job ad (<file>)" expander. The PDF text is read with the same `read_pdf` as the CV upload (moved to `ui/file_text.py`). The chat message limit is the job ad limit (`MAX_AD_CHARS`, 10,000 chars); the guard still checks every message.
+- **Tool gating:** if the user's message contains a job ad (`is_job_ad_message`: a "Job ad (from ...):" line or more than `JOB_AD_MIN_CHARS` = 1,500 chars), the agent is built for this turn with only `extract_skills`, `map_to_esco` and `compare_with_job_ad`. Other turns get all tools.
+- **Extraction first, ESCO only for matching:** an LLM extracts the ad's skills freely from the tasks and requirements (structured output, English names, one skill per item, must-have unless the ad marks it optional, e.g. "idealerweise"). ESCO labels are used only internally to match against the user's skills; skills without an ESCO match are kept. The result lists show the original ad skill names, and `ad_skills` lists every extracted skill with its ESCO name.
+- **Strict coverage only here:** after the name match, a separate strict coverage prompt counts only the same skill, a direct synonym or an abbreviation ("CI/CD" = "continuous integration"), not related tools (React does not imply REST). The Skill gap & plan page keeps the normal coverage check.
+- **Robustness:** `user_skills` accepts None and empty values and drops them. A LangChain error string as tool result ("Error invoking tool ...") is shown with `st.error`, shortened to about 300 chars with a "Show full error" expander, instead of breaking `st.json`.
+
+**Why:** Users find real job ads and want to know what is missing for that ad, not only for an ESCO occupation. Prompt rules alone did not stop the agent from running the target-role flow first, because the first chat message always starts with the target role and CV.
+
+**Alternative:** Only a prompt rule for job ads. Rejected, because the agent still called `get_occupation_requirements`, `compute_skill_gap` and `search_job_postings` before the job ad tool. Mapping the ad to ESCO labels and showing them was rejected too: labels like "design questionnaires" for "test design" confused users.
+
+**Bug found:** for the GWAdriga ad, the extraction returned `required: []` (only 3 nice-to-have skills), also with the full text and the updated prompt. A Pydantic field named `required` collides with the JSON Schema keyword of the same name; in a direct A/B test with the same prompt, the field stayed empty twice, while a field named `must_have` got about 20 skills twice. The field was renamed to `must_have`, and a unit test makes sure no field is named `required` again.
+
+**Learned:** When structured output is wrong, look at the raw LLM output and test one change at a time before changing the prompt again. Field names in a schema are part of the prompt, and names that are JSON Schema keywords can break it.

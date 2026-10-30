@@ -16,8 +16,19 @@ from nextrole.prompts import applied_preferences
 from nextrole.resilience import is_tool_error
 from nextrole.runtime import current_user_id
 from nextrole.text_utils import shorten_preview
+from nextrole.tools.job_ad import is_job_ad_message
 from nextrole.ui import EXAMPLE_QUESTIONS, require_profile
-from nextrole.ui.tool_summary import summarize_tool_result
+from nextrole.ui.file_text import (
+    job_ad_message,
+    read_uploaded_text,
+    split_job_ad_message,
+)
+from nextrole.ui.tool_summary import (
+    error_preview,
+    is_error_text,
+    result_display,
+    summarize_tool_result,
+)
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
@@ -129,7 +140,18 @@ def show_details(tool_calls: list[dict]) -> None:
             st.caption("Args")
             st.json(call["args"], expanded=False)
             st.caption("Result")
-            st.json(call["result"], expanded=False)
+            # Error strings (e.g. "Error invoking tool ...") are not JSON: st.json would fail on them
+            display = result_display(call["result"])
+            if display == "json":
+                st.json(call["result"], expanded=False)
+            elif display == "error":
+                preview, shortened = error_preview(call["result"])
+                st.error(preview)
+                if shortened:
+                    with st.expander("Show full error"):
+                        st.text(call["result"])
+            else:
+                st.text(call["result"])
     sources = collect_sources(tool_calls)
     if sources:
         with st.expander("Sources"):
@@ -142,6 +164,15 @@ def show_details(tool_calls: list[dict]) -> None:
                 if s["shortened"]:
                     with st.expander("Show full text"):
                         st.caption(s["text"])
+
+
+def show_user_message(content: str) -> None:
+    """A user message; an uploaded job ad goes into an expander below the question."""
+    question, file_name, ad_text = split_job_ad_message(content)
+    st.markdown(question)
+    if ad_text is not None:
+        with st.expander(f"Job ad ({file_name})"):
+            st.text(ad_text)
 
 
 def issue_context() -> github_issues.IssueContext:
@@ -286,7 +317,10 @@ retry_slot = None
 history = st.session_state["messages"]
 for index, message in enumerate(history):
     with st.chat_message(message["role"]):
-        st.markdown(message["content"])
+        if message["role"] == "user":
+            show_user_message(message["content"])
+        else:
+            st.markdown(message["content"])
         usage_caption(message.get("usage"))
         if message["role"] == "assistant":
             preferences_caption(message.get("preferences"))
@@ -310,14 +344,31 @@ if not st.session_state["messages"]:
             if col.button(example, width="stretch"):
                 clicked = example
 
-question = st.chat_input("Ask about your career change, e.g. 'What am I missing?'") or clicked or retry_question
-guard = check_user_input(question) if question else None
+# A job ad can be pasted or uploaded (PDF or TXT); its text goes into the user message
+submitted = st.chat_input(
+    "Ask about your career change, or paste / attach a job ad", accept_file=True, file_type=["pdf", "txt"]
+)
+question = None
+upload_error = None
+if submitted is not None:  # ChatInputValue is a mapping: test for None, not truthiness
+    question = submitted.text
+    if submitted.files:
+        uploaded = submitted.files[0]
+        try:
+            question = job_ad_message(submitted.text, uploaded.name, read_uploaded_text(uploaded))
+        except ValueError as e:
+            upload_error, question = str(e), None
+question = question or clicked or retry_question
+# Chat limit = job ad limit, so a pasted or uploaded job ad (plus a question) fits; the guard check stays
+guard = check_user_input(question, max_chars=config.MAX_AD_CHARS) if question else None
 limit_ok, limit_reason = (
     check_request(st.session_state.setdefault("request_times", []), st.session_state["usage"], time.time())
     if guard and guard.ok
     else (True, None)
 )
-if guard and not guard.ok:
+if upload_error:
+    st.warning(upload_error)
+elif guard and not guard.ok:
     # Rejected input is not added to the history and never reaches the LLM
     st.warning(guard.reason)
 elif not limit_ok:
@@ -329,7 +380,7 @@ elif question:
     history = st.session_state["messages"]
     history.append({"role": "user", "content": question})
     with st.chat_message("user"):
-        st.markdown(question)
+        show_user_message(question)
 
     with st.chat_message("assistant"):
         answer = ""
@@ -349,6 +400,8 @@ elif question:
                     run_config={"callbacks": [tracker]},
                     preferences=preferences,
                     issue_context=context,
+                    # Job ad in the question (upload or long paste): job-ad tools only for this turn
+                    job_ad=is_job_ad_message(question),
                 )
                 # One line per tool call (by call id), updated in place when its result arrives.
                 # Kept out of tool_calls: that list goes into the history, widgets must not.
@@ -367,7 +420,7 @@ elif question:
                             if call["id"] == event["id"]:
                                 call["result"] = event["result"]
                         if line := tool_lines.get(event["id"]):
-                            if is_tool_error(event["result"]):
+                            if is_tool_error(event["result"]) or is_error_text(event["result"]):
                                 line.markdown(f"✗ `{event['name']}` failed")
                             else:
                                 line.markdown(f"✓ `{event['name']}` done")

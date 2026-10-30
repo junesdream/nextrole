@@ -8,7 +8,12 @@ from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_gap import SkillGap
-from nextrole.ui.tool_summary import summarize_tool_result
+from nextrole.ui.tool_summary import (
+    ERROR_PREVIEW_CHARS,
+    error_preview,
+    result_display,
+    summarize_tool_result,
+)
 
 LABEL = "Web and multimedia developers"
 
@@ -95,3 +100,43 @@ def test_unknown_tool_gets_the_generic_line():
 @pytest.mark.parametrize("result", [{"unexpected": "shape"}, {"skills": None}, "plain text", ["a", "b"]])
 def test_unexpected_result_shape_gets_the_generic_line(result):
     assert summarize_tool_result("extract_skills", result) == "→ result received"
+
+
+# --- Error text instead of JSON (e.g. invalid tool arguments) ---
+
+INVOCATION_ERROR = (
+    "Error invoking tool 'compare_with_job_ad' with kwargs {'ad_text': '...'} with error:\n"
+    " user_skills: Field required\n Please fix the error and try again."
+)
+
+
+def test_error_text_is_shown_as_error_not_json():
+    assert result_display(INVOCATION_ERROR) == "error"
+
+
+@pytest.mark.parametrize("result", [{"skills": []}, ["a"], None, tool_error("x", "boom", retryable=False)])
+def test_json_results_are_shown_as_json(result):
+    assert result_display(result) == "json"
+
+
+def test_other_text_is_shown_as_plain_text():
+    assert result_display("plain text") == "text"
+
+
+def test_error_text_summary_says_failed():
+    assert summarize_tool_result("compare_with_job_ad", INVOCATION_ERROR) == (
+        "→ failed: the tool call was rejected (see Result)"
+    )
+
+
+def test_long_error_is_shortened():
+    long_error = INVOCATION_ERROR.replace("'...'", "'" + "Wir suchen eine:n Developer. " * 100 + "'")
+    preview, shortened = error_preview(long_error)
+    assert shortened
+    assert len(preview) <= ERROR_PREVIEW_CHARS
+    assert preview.startswith("Error invoking tool 'compare_with_job_ad'")
+    assert preview.endswith("…")
+
+
+def test_short_error_is_shown_in_full():
+    assert error_preview(INVOCATION_ERROR) == (INVOCATION_ERROR, False)

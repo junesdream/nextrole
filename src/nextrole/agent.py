@@ -23,6 +23,7 @@ from nextrole.runtime import current_model, current_user_id
 from nextrole.tools.cv_skills import extract_skills as _extract_skills
 from nextrole.tools.cv_skills import get_llm
 from nextrole.tools.esco_mapping import map_to_esco as _map_to_esco
+from nextrole.tools.job_ad import compare_with_job_ad as _compare_with_job_ad
 from nextrole.tools.job_search import search_job_postings as _search_job_postings
 from nextrole.tools.job_search import source_fields
 from nextrole.tools.occupation import (
@@ -124,6 +125,25 @@ def compute_skill_gap(
 
 @tool
 @resilient
+def compare_with_job_ad(ad_text: str, user_skills: list[str | None]) -> dict:
+    """Compare the user's skills with ONE specific job ad from the user's message.
+
+    Use this whenever the user's latest message contains a job ad (pasted posting text in any language,
+    or the text after a line "Job ad (from <file name>):"), INSTEAD of get_occupation_requirements
+    and compute_skill_gap: the gap comes from the ad, not from the target role.
+    Extracts the ad's required and nice-to-have skills, maps them to ESCO and computes the gap.
+    Returns title (job title, may be null), have, missing_required, missing_nice_to_have and coverage.
+
+    Args:
+        ad_text: The job ad text from the user's message, as written (without the CV and target role).
+        user_skills: The esco_skill of EVERY match from map_to_esco. For matched=false it is already the
+            original CV skill name: pass it as it is, never None.
+    """
+    return _compare_with_job_ad(ad_text, user_skills).model_dump()
+
+
+@tool
+@resilient
 def search_job_postings(role: str, esco_label: str | None = None, k: int = 5, include_live: bool = False) -> dict:
     """Search job ads for a role, as evidence for the answer. Cite JobSet hits by ad_id.
 
@@ -204,11 +224,19 @@ TOOLS = [
     map_to_esco,
     get_occupation_requirements,
     compute_skill_gap,
+    compare_with_job_ad,
     search_job_postings,
     search_knowledge,
     remember_preference,
     propose_github_issue,
 ]
+# Turn with a job ad in the user's message: only these tools, so the agent cannot fall back to the
+# target-role flow (get_occupation_requirements, compute_skill_gap, search_job_postings)
+JOB_AD_TOOLS = [extract_skills, map_to_esco, compare_with_job_ad]
+
+
+def tools_for_turn(job_ad: bool) -> list:
+    return JOB_AD_TOOLS if job_ad else TOOLS
 
 
 def build_system_prompt(language: str, preferences: dict[str, str] | None = None) -> str:
@@ -226,10 +254,10 @@ def retry_and_fallback(request: ModelRequest, handler: Callable[[ModelRequest], 
     )
 
 
-def build_agent(language: str, preferences: dict[str, str] | None = None):
+def build_agent(language: str, preferences: dict[str, str] | None = None, job_ad: bool = False):
     return create_agent(
         model=get_llm(),
-        tools=TOOLS,
+        tools=tools_for_turn(job_ad),
         system_prompt=build_system_prompt(language, preferences),
         middleware=[retry_and_fallback],
     )
@@ -249,12 +277,16 @@ def run_chat(
     run_config: RunnableConfig | None = None,
     preferences: dict[str, str] | None = None,
     issue_context: IssueContext | None = None,
+    job_ad: bool = False,
 ) -> dict:
-    """Run one agent turn. messages: [{"role": "user"|"assistant", "content": str}, ...]."""
+    """Run one agent turn. messages: [{"role": "user"|"assistant", "content": str}, ...].
+
+    job_ad: the latest user message contains a job ad (tools.job_ad.is_job_ad_message) -> job-ad tools only.
+    """
     _issue_context.set(issue_context)
-    agent = build_agent(language, preferences)
+    agent = build_agent(language, preferences, job_ad)
     report = start_report()
-    logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
+    logger.info("turn: messages=%d language=%s job_ad=%s", len(messages), language, job_ad, extra={"step": "chat"})
     try:
         # Callbacks in run_config also reach the LLM calls inside the tools
         state = agent.invoke({"messages": messages}, config=with_step(run_config, "chat"))
@@ -284,6 +316,7 @@ def run_chat_stream(
     run_config: RunnableConfig | None = None,
     preferences: dict[str, str] | None = None,
     issue_context: IssueContext | None = None,
+    job_ad: bool = False,
 ) -> Iterator[dict]:
     """Run one agent turn and yield events while it runs (for the UI).
 
@@ -294,11 +327,12 @@ def run_chat_stream(
     A failed tool has a result {"status": "error", "tool", "reason", "retryable"}.
     preferences: saved preferences of the logged-in user (None for guests).
     issue_context: target role and current learning plan for propose_github_issue drafts.
+    job_ad: the latest user message contains a job ad (tools.job_ad.is_job_ad_message) -> job-ad tools only.
     """
     _issue_context.set(issue_context)
-    agent = build_agent(language, preferences)
+    agent = build_agent(language, preferences, job_ad)
     report = start_report()  # filled by the model calls of this turn, also in tool threads
-    logger.info("turn: messages=%d language=%s", len(messages), language, extra={"step": "chat"})
+    logger.info("turn: messages=%d language=%s job_ad=%s", len(messages), language, job_ad, extra={"step": "chat"})
     try:
         # "updates" yields {node_name: state_update} after each step
         stream = agent.stream(

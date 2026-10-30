@@ -6,7 +6,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
-from nextrole.prompts import SKILL_COVERAGE_SYSTEM
+from nextrole.prompts import SKILL_COVERAGE_STRICT_SYSTEM, SKILL_COVERAGE_SYSTEM
 from nextrole.tools.cv_skills import invoke_structured
 
 
@@ -26,13 +26,15 @@ def check_skill_coverage(
     user_skills: list[str],
     required_skills: list[str],
     run_config: RunnableConfig | None = None,
+    strict: bool = False,
 ) -> SkillCoverage:
+    """strict (job ad comparison only): only direct synonyms or abbreviations count, no related tools."""
     if not user_skills or not required_skills:
         return SkillCoverage(covered=[])
 
     # Both lists go in the user message as JSON data
     data = json.dumps({"user_skills": user_skills, "required_skills": required_skills})
-    messages = [SystemMessage(SKILL_COVERAGE_SYSTEM), HumanMessage(data)]
+    messages = [SystemMessage(SKILL_COVERAGE_STRICT_SYSTEM if strict else SKILL_COVERAGE_SYSTEM), HumanMessage(data)]
     try:
         result = invoke_structured(SkillCoverage, messages, run_config, "check_skill_coverage")
     except openai.APIError as e:

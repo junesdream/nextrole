@@ -506,6 +506,8 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Job ad extraction depends on the LLM:** which skills are extracted from an ad, and how they are named, can vary between runs.
 - **No image-only PDFs or screenshots for job ads:** the chat reads text from PDF and TXT files only; a scanned PDF or a screenshot has no text to read.
 - **The job ad result stays in the chat:** it is not used on the Skill gap & plan page, so there is no learning plan for a specific ad yet.
+- **Strict matching in the job ad comparison misses synonyms.** Example: the CV has "CI" and "GitHub Actions", but "CI/CD" from the ad is listed as missing; "Jest" and "Cypress" do not count as "test automation". Next step: semantic matching with embeddings instead of exact matching.
+- **An uploaded job ad stays active for all following chat questions.** After a PDF upload, the agent uses the job ad path (tool gating, 3 tools) even for unrelated questions. The user has to remove the file or use "Clear chat". Next step: a visible "Job ad active" badge with a remove button.
 
 ---
 

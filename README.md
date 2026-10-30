@@ -377,8 +377,10 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 | Knowledge base for the domain | `pipeline/`, `data/chroma_db/` | 5 collections from 1,248 IT job ads + live ads |
 | Retrieval with embeddings, chunking, similarity search | `pipeline/ingest.py`, `rag/retriever.py`, `rag/hybrid.py` | Chunking 1000/200, full ads, vector + hybrid search; [RAG evaluation](docs/rag-evaluation.md) |
 | Query translation + structured retrieval | `rag/query_translation.py`, `tools/job_search.py` | Translation + 3 variants; `esco_label` metadata filter; [language tests](docs/language-tests.md) 5/5 |
-| At least 3 tool calls | `agent.py`, `tools/` | 9 agent tools; every call shown in the chat ("Tool calls" expander) |
+| At least 3 tool calls | `agent.py`, `tools/` | 9 agent tools of different types: LLM extraction (`extract_skills`), retrieval (`map_to_esco`, `search_job_postings`), Python calculation (`compute_skill_gap`), external API (Arbeitnow live ads); every call shown in the chat ("Tool calls" expander). GitHub and Context7 integrations run on the plan page |
 | Domain specialisation + prompts | `prompts.py` | Career coach, skill extraction, coverage and learning plan prompts |
+| Message roles (system / user / assistant / tool) | `prompts.py`, `agent.py`, `ui/chat.py`, `tools/` | System prompt as `system`, user input as `user`, model answers as `assistant`, tool results as `tool` messages; single LLM calls in `tools/` use `SystemMessage` + `HumanMessage`; see section "Message roles" |
+| Context-aware answers | `agent.py`, `ui/chat.py` | Chat history is sent with every request, so follow-up questions work (e.g. "and how long will that take?") |
 | Security measures for the domain | `guard.py`, `limits.py`, `prompts.py`, `users.py` | [Security tests](docs/security-tests.md) 7/7, rate limit + budget, bcrypt, privacy note |
 | LangChain + OpenRouter | `tools/cv_skills.py` (`get_llm`), `rag/retriever.py` | `ChatOpenAI` / `OpenAIEmbeddings` with OpenRouter base URL |
 | Error handling | `resilience.py`, all tools, UI pages | Timeouts, structured tool errors, retry + fallback model; [failure tests](docs/failure-tests.md) 7/7 |

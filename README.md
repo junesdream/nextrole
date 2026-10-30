@@ -57,7 +57,8 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 
 | Feature | Description |
 |---|---|
-| 🧰 **8 agent tools** | LangChain v1 `create_agent` picks the tools itself: `extract_skills`, `map_to_esco`, `get_occupation_requirements`, `compute_skill_gap`, `search_job_postings`, `search_knowledge`, `remember_preference`, `propose_github_issue`. Every call and result is shown in the chat. |
+| 🧰 **9 agent tools** | LangChain v1 `create_agent` picks the tools itself: `extract_skills`, `map_to_esco`, `get_occupation_requirements`, `compute_skill_gap`, `compare_with_job_ad`, `search_job_postings`, `search_knowledge`, `remember_preference`, `propose_github_issue`. Every call and result is shown in the chat. |
+| 📄 **Compare your CV with a specific job ad** (chat) | Paste a job ad into the chat or attach it as PDF/TXT ("What do I still need to learn for this job?"). In that turn the agent only gets `extract_skills`, `map_to_esco` and `compare_with_job_ad`. The ad's skills are extracted freely (must-have vs. nice-to-have, translated to English), matched via ESCO internally and shown under their original ad names; a strict coverage check counts only direct synonyms, not related tools. |
 | 🐙 **GitHub issues with preview & approval** (Oleg 10) | **Plan page:** "Create GitHub issue" per step → editable preview (no API call) → **Confirm & create** → link. **Chat:** the agent's `propose_github_issue` only drafts; the preview form appears under the answer and only your click creates the issue. The agent has no create tool. Idempotency key (user + target role + skill) as a hidden marker → never a duplicate ("Already exists: #n"). |
 | 📚 **Context7 learning resources** (remote MCP) | Per plan step: **Find learning resources (Context7)** → LLM maps the skill to a library (or "none") → up to 3 candidates → you pick one, edit the link text → **Add to plan** (also in the exports). |
 | 🔌 **Own MCP server** | `mcp_server.py` (stdio) exposes `search_job_postings`, `get_occupation_requirements`, `map_to_esco`, `compute_skill_gap` to any MCP client, e.g. Claude Code ([docs/mcp.md](docs/mcp.md)). |
@@ -97,7 +98,7 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 - 📄 **fpdf2 / pypdf**: PDF export and CV upload
 - 🐼 **pandas**: data prep, statistics, analytics
 - 🧱 **Pydantic**: structured results for every tool
-- 🧪 **pytest** (incl. Streamlit `AppTest`): 303 unit and UI tests
+- 🧪 **pytest** (incl. Streamlit `AppTest`): 367 unit and UI tests
 - 🧹 **Ruff**: linting
 
 ---
@@ -214,7 +215,7 @@ flowchart TD
 |---|---|
 | `app.py` | Streamlit entry point: sidebar (log in / register, language, model, API key, usage, dev failure simulator), navigation |
 | `ui/` | Pages: `help.py`, `profile.py` (CV + target role), `chat.py` (agent chat + issue previews), `plan.py` (skill gap, chart, learning plan, Context7, GitHub issues), `knowledge.py` (KB info + search), `updates.py` (live updates + schedule), `memory.py` (My memory), `analytics.py` |
-| `agent.py` | LangChain v1 agent with 8 tools; `run_chat` (CLI) and `run_chat_stream` (live UI events) |
+| `agent.py` | LangChain v1 agent with 9 tools (3 in job ad turns); `run_chat` (CLI) and `run_chat_stream` (live UI events) |
 | `analysis.py` | Fixed analysis pipeline with step timing, partial results and resume; occupation comparison for the chart |
 | `tools/` | Domain tools: CV skills, ESCO mapping, occupation requirements, skill coverage, skill gap, job search, learning plan |
 | `rag/` | `retriever.py` (Chroma), `query_translation.py` (language detection, translation, multi-query), `hybrid.py` (BM25 + RRF) |
@@ -327,7 +328,7 @@ http://localhost:8501
 ## 🧪 Testing & quality
 
 ```bash
-uv run pytest                                            # 303 unit + UI tests (AppTest), no API calls
+uv run pytest                                            # 367 unit + UI tests (AppTest), no API calls
 uvx ruff check .                                         # lint the whole repo
 uv run python -m nextrole.evaluation.failure_check       # recovery tests, no API calls -> docs/failure-tests.md
 uv run python -m nextrole.evaluation.rag_eval            # A/B/C RAG evaluation (LLM calls) -> docs/rag-evaluation.md
@@ -376,7 +377,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 | Knowledge base for the domain | `pipeline/`, `data/chroma_db/` | 5 collections from 1,248 IT job ads + live ads |
 | Retrieval with embeddings, chunking, similarity search | `pipeline/ingest.py`, `rag/retriever.py`, `rag/hybrid.py` | Chunking 1000/200, full ads, vector + hybrid search; [RAG evaluation](docs/rag-evaluation.md) |
 | Query translation + structured retrieval | `rag/query_translation.py`, `tools/job_search.py` | Translation + 3 variants; `esco_label` metadata filter; [language tests](docs/language-tests.md) 5/5 |
-| At least 3 tool calls | `agent.py`, `tools/` | 8 agent tools; every call shown in the chat ("Tool calls" expander) |
+| At least 3 tool calls | `agent.py`, `tools/` | 9 agent tools; every call shown in the chat ("Tool calls" expander) |
 | Domain specialisation + prompts | `prompts.py` | Career coach, skill extraction, coverage and learning plan prompts |
 | Security measures for the domain | `guard.py`, `limits.py`, `prompts.py`, `users.py` | [Security tests](docs/security-tests.md) 7/7, rate limit + budget, bcrypt, privacy note |
 | LangChain + OpenRouter | `tools/cv_skills.py` (`get_llm`), `rag/retriever.py` | `ChatOpenAI` / `OpenAIEmbeddings` with OpenRouter base URL |
@@ -456,7 +457,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 
 | Layer | Type | Protects against |
 |---|---|---|
-| Input guard (`guard.py`) | Regex + length check before any LLM call | Empty input, messages over 2,000 chars, known injection phrases ("ignore previous instructions", "you are now", "act as", …) |
+| Input guard (`guard.py`) | Regex + length check before any LLM call | Empty input, too long input (2,000 chars; chat and job ads 10,000 chars), known injection phrases ("ignore previous instructions", "you are now", "act as", …) |
 | System prompt rules | Prompt | Off-topic requests (career topics only) and injections that pass the guard |
 | CV as data | Prompt + message roles | Instructions hidden in the CV (CV only in the user message; only length-checked, max. 20,000 chars) |
 | Structured output | Pydantic | Injected text changing the output format |
@@ -499,6 +500,10 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **The RAG evaluation is small and judges itself:** it uses only 8 questions, and the same model answers and judges. Strategy A (full ads) was chosen for answer quality (context precision 0.94, context recall 0.75), although its top-1 hit rate is lower (0.50 vs. 0.62 for chunks). The language tests ran on the chunked collection `job_postings`, not on `job_postings_full`, which the agent uses.
 - **Large plan page, full CV in every chat turn:** `ui/plan.py` has about 700 lines (analysis, chart, plan, Context7 and GitHub issues in one page), and the chat sends the whole CV with every turn, which costs tokens.
 - **Context7 suggestions can be off-topic** (for example clang-uml, a C++ tool, for object-oriented modelling), because an LLM maps the skill to a library. That is why the user chooses and confirms the library before "Add to plan".
+- **Strict coverage in the job ad comparison can miss transferable skills:** only the same skill, a direct synonym or an abbreviation counts, so a React portfolio does not count as "application development".
+- **Job ad extraction depends on the LLM:** which skills are extracted from an ad, and how they are named, can vary between runs.
+- **No image-only PDFs or screenshots for job ads:** the chat reads text from PDF and TXT files only; a scanned PDF or a screenshot has no text to read.
+- **The job ad result stays in the chat:** it is not used on the Skill gap & plan page, so there is no learning plan for a specific ad yet.
 
 ---
 
@@ -515,6 +520,8 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - Re-run the language tests on `job_postings_full`, the collection the agent uses
 - Split `ui/plan.py` by moving the Context7 and GitHub issue parts into their own modules
 - Send the CV only in the first chat turn and reuse the extracted skills and skill gap afterwards, to save tokens
+- Use a compared job ad on the Skill gap & plan page (gap and learning plan for that specific ad)
+- Read job ads from screenshots and image-only PDFs with a vision model
 - v2 · FastAPI backend + Next.js frontend (the AI logic is already separate from the UI)
 
 ---

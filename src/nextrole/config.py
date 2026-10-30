@@ -70,6 +70,8 @@ CHUNK_OVERLAP = 200
 # --- Tools ---
 REQUIRED_SKILL_SHARE = 0.3  # skill in >= 30% of an occupation's ads -> required
 MAX_CV_CHARS = 20000  # longer CVs are rejected (cost + prompt size)
+MAX_AD_CHARS = 10000  # compare_with_job_ad: longer job ads are rejected (cost + prompt size)
+JOB_AD_MIN_CHARS = 1500  # chat messages longer than this count as a pasted job ad (job-ad tools only)
 MAX_MESSAGE_CHARS = 2000  # longer chat messages / search questions are rejected
 ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance <= this
 

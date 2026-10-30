@@ -1,17 +1,11 @@
 """Profile page: target role and CV (pasted text or PDF upload)."""
 import streamlit as st
-from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from nextrole import config, users
+from nextrole.ui.file_text import read_pdf
 
 PREVIEW_CHARS = 300
-
-
-def read_pdf(file) -> str:
-    reader = PdfReader(file)
-    # extract_text() can return None for pages without text (e.g. scans)
-    return "\n".join(page.extract_text() or "" for page in reader.pages)
 
 
 st.title("Profile")

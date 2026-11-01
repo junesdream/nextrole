@@ -496,17 +496,15 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Max. 6 plan steps:** a full plan can leave missing skills out; the coverage caption names them.
 - **Login is lost on browser refresh:** the login lives in the Streamlit session (no cookie).
 - **GitHub idempotency key must not depend on LLM output:** the first key used plan content, so a regenerated plan would have created a duplicate → key = user + target role + ESCO skill name only.
-- **Small RAG test set:** 8 questions, LLM judge; one question changes the hit rate by 12.5 points.
 - **Rate limit and budget are per browser session:** both are stored in the Streamlit session, so a new browser session starts at zero. A real fix needs server-side storage.
 - **Some dependencies point the wrong way:** `tools/occupation.py` and `tools/job_search.py` import helpers from the pipeline scripts (`parse_skills`, `strip_html`), and the shared LLM client (`get_llm`, `invoke_structured`) lives in `tools/cv_skills.py`. Moving them to a shared module would make the dependencies cleaner.
 - **The RAG evaluation is small and judges itself:** it uses only 8 questions, and the same model answers and judges. Strategy A (full ads) was chosen for answer quality (context precision 0.94, context recall 0.75), although its top-1 hit rate is lower (0.50 vs. 0.62 for chunks). The language tests ran on the chunked collection `job_postings`, not on `job_postings_full`, which the agent uses.
 - **Large plan page, full CV in every chat turn:** `ui/plan.py` has about 700 lines (analysis, chart, plan, Context7 and GitHub issues in one page), and the chat sends the whole CV with every turn, which costs tokens.
 - **Context7 suggestions can be off-topic** (for example clang-uml, a C++ tool, for object-oriented modelling), because an LLM maps the skill to a library. That is why the user chooses and confirms the library before "Add to plan".
-- **Strict coverage in the job ad comparison can miss transferable skills:** only the same skill, a direct synonym or an abbreviation counts, so a React portfolio does not count as "application development".
 - **Job ad extraction depends on the LLM:** which skills are extracted from an ad, and how they are named, can vary between runs.
 - **No image-only PDFs or screenshots for job ads:** the chat reads text from PDF and TXT files only; a scanned PDF or a screenshot has no text to read.
 - **The job ad result stays in the chat:** it is not used on the Skill gap & plan page, so there is no learning plan for a specific ad yet.
-- **Strict matching in the job ad comparison misses synonyms.** Example: the CV has "CI" and "GitHub Actions", but "CI/CD" from the ad is listed as missing; "Jest" and "Cypress" do not count as "test automation". Next step: semantic matching with embeddings instead of exact matching.
+- **Strict coverage in the job ad comparison misses related skills.** Only the same skill, a direct synonym or an abbreviation counts. In the final test, "CI" and "GitHub Actions" did not count as "CI/CD", "Jest" and "Cypress" not as "test automation", and a React portfolio does not count as "application development". Next step: semantic matching with embeddings.
 - **An uploaded job ad stays active for all following chat questions.** After a PDF upload, the agent uses the job ad path (tool gating, 3 tools) even for unrelated questions. The user has to remove the file or use "Clear chat". Next step: a visible "Job ad active" badge with a remove button.
 
 ---

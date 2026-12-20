@@ -483,3 +483,17 @@ the step.
 **Bug found:** for the GWAdriga ad, the extraction returned `required: []` (only 3 nice-to-have skills), also with the full text and the updated prompt. A Pydantic field named `required` collides with the JSON Schema keyword of the same name; in a direct A/B test with the same prompt, the field stayed empty twice, while a field named `must_have` got about 20 skills twice. The field was renamed to `must_have`, and a unit test makes sure no field is named `required` again.
 
 **Learned:** When structured output is wrong, look at the raw LLM output and test one change at a time before changing the prompt again. Field names in a schema are part of the prompt, and names that are JSON Schema keywords can break it.
+
+## Step 53: Untangle module dependencies, split the plan page
+
+**What:** Refactoring only, no logic changed.
+- `get_llm` and `invoke_structured` moved from `tools/cv_skills.py` to the new `src/nextrole/llm.py`. Agent, RAG, integrations and the other tools import them from there.
+- `parse_skills` (from `pipeline/ingest.py`) and `strip_html` (from `pipeline/live_update.py`) moved to `text_utils.py`. Tools no longer import from the pipeline scripts.
+- `ui/plan.py` was split: the Context7 part (`step_resources`) is now in `ui/plan_context7.py`, the GitHub issue part (preview, confirm, pending guard) in `ui/plan_github.py`. `plan.py` keeps the page and calls both.
+- Tests that patched `cv_skills.get_llm` now patch `llm.get_llm`; the same change in `evaluation/failure_check.py`. `test_live_update.py` imports `strip_html` from `text_utils`.
+
+**Why:** Reviewer feedback: "untangle module dependencies, split the plan page". Eight modules imported an LLM helper from the skill-extraction tool, and tools imported helpers from pipeline scripts that are meant to be run from the command line. `plan.py` had grown to about 700 lines with three unrelated features.
+
+**Alternative:** Leave the helpers where they were and only add re-exports. Rejected, because the dependency direction stays wrong and the old paths keep working by accident. Splitting the plan page into several Streamlit pages was rejected too: it is one page for the user, only the code is split.
+
+**Learned:** Helpers should live in a neutral module as soon as a second layer uses them (the same lesson as Step 50). A mock must patch the module where the name is looked up, so moving a function also moves the patch target in the tests.

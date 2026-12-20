@@ -7,6 +7,7 @@ from typing import Self
 
 import pytest
 
+from nextrole import llm
 from nextrole.integrations import context7
 from nextrole.integrations.context7 import (
     DOCS_TOOL,
@@ -18,7 +19,6 @@ from nextrole.integrations.context7 import (
     plain_text,
     skill_to_library,
 )
-from nextrole.tools import cv_skills
 from nextrole.tools.learning_plan import LearningPlan, PlanStep, add_resource
 
 LIBRARIES = """Available Libraries:
@@ -139,8 +139,8 @@ def test_skill_to_library_maps_none_to_none(monkeypatch):
             return LibraryChoice(library=self.answer)
 
     for answer, expected in [("HTML", "HTML"), ("none", None), (" None ", None), ('"Java"', "Java")]:
-        # LLM calls go through cv_skills.invoke_structured -> get_llm(model)
-        monkeypatch.setattr(cv_skills, "get_llm", lambda model=None, answer=answer: FakeLLM(answer))
+        # LLM calls go through llm.invoke_structured -> get_llm(model)
+        monkeypatch.setattr(llm, "get_llm", lambda model=None, answer=answer: FakeLLM(answer))
         assert skill_to_library("some skill") == expected
 
 

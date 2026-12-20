@@ -23,8 +23,8 @@ from mcp.shared._httpx_utils import create_mcp_http_client
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.llm import invoke_structured
 from nextrole.prompts import SKILL_TO_LIBRARY_SYSTEM
-from nextrole.tools.cv_skills import invoke_structured
 
 logger = logging.getLogger("nextrole")
 

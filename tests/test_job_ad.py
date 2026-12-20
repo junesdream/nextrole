@@ -4,9 +4,9 @@ from typing import ClassVar
 import pytest
 from langchain_core.messages import SystemMessage
 
-from nextrole import agent, analysis, config, prompts
+from nextrole import agent, analysis, config, llm, prompts
 from nextrole.resilience import is_tool_error
-from nextrole.tools import cv_skills, job_ad
+from nextrole.tools import job_ad
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_ad import (
     JobAdSkills,
@@ -64,7 +64,7 @@ def fakes(monkeypatch):
     FakeLLM.calls = []
     FakeLLM.extracted = EXTRACTED
     FakeLLM.covered = []
-    monkeypatch.setattr(cv_skills, "get_llm", FakeLLM)
+    monkeypatch.setattr(llm, "get_llm", FakeLLM)
     monkeypatch.setattr(job_ad, "map_to_esco", fake_map_to_esco)
 
 

@@ -7,7 +7,8 @@ import pytest
 
 from nextrole import config
 from nextrole.pipeline import live_update
-from nextrole.pipeline.live_update import fetch_jobs, is_it_job, strip_html, upsert_jobs
+from nextrole.pipeline.live_update import fetch_jobs, is_it_job, upsert_jobs
+from nextrole.text_utils import strip_html
 
 
 def job(slug: str, title: str, tags: list[str] | None = None, description: str = "<p>We build web apps.</p>") -> dict:

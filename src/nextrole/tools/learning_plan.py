@@ -11,9 +11,9 @@ from pydantic.json_schema import SkipJsonSchema
 
 from nextrole import config
 from nextrole.analysis import AnalysisResult
+from nextrole.llm import invoke_structured
 from nextrole.monitoring import logger
 from nextrole.prompts import LEARNING_PLAN_FOCUS_SYSTEM, LEARNING_PLAN_SYSTEM
-from nextrole.tools.cv_skills import invoke_structured
 
 MAX_OPTIONAL = 10  # only the most common nice-to-have skills go to the LLM
 MAX_FOCUS_SKILLS = 6  # a plan has at most 6 steps (see the prompts)

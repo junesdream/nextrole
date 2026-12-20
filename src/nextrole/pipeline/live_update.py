@@ -12,8 +12,6 @@ import re
 import time
 from collections.abc import Callable
 from datetime import datetime
-from html.parser import HTMLParser
-from typing import ClassVar
 
 import httpx
 from pydantic import BaseModel
@@ -21,6 +19,7 @@ from pydantic import BaseModel
 from nextrole import config
 from nextrole.monitoring import log_event, setup_logging
 from nextrole.rag.retriever import get_embeddings, get_store
+from nextrole.text_utils import strip_html
 from nextrole.tools.occupation import majority_vote
 
 logger = logging.getLogger("nextrole")
@@ -111,44 +110,6 @@ def is_it_job(job: dict) -> bool:
     """True if the title or a tag contains an IT keyword."""
     texts = [job.get("title") or "", *(job.get("tags") or [])]
     return any(p.search(text) for p in _IT_PATTERNS for text in texts)
-
-
-class _TextExtractor(HTMLParser):
-    BLOCK_TAGS: ClassVar[frozenset[str]] = frozenset(
-        {"p", "br", "li", "ul", "ol", "div", "tr", "h1", "h2", "h3", "h4", "h5", "h6"}
-    )
-    SKIP_TAGS: ClassVar[frozenset[str]] = frozenset({"script", "style"})
-
-    def __init__(self) -> None:
-        super().__init__(convert_charrefs=True)  # &amp; -> &
-        self.parts: list[str] = []
-        self._skip = 0
-
-    def handle_starttag(self, tag: str, attrs) -> None:
-        if tag in self.SKIP_TAGS:
-            self._skip += 1
-        elif tag in self.BLOCK_TAGS:
-            self.parts.append("\n")
-
-    def handle_endtag(self, tag: str) -> None:
-        if tag in self.SKIP_TAGS:
-            self._skip = max(0, self._skip - 1)
-        elif tag in self.BLOCK_TAGS:
-            self.parts.append("\n")
-
-    def handle_data(self, data: str) -> None:
-        if not self._skip:
-            # Newlines in HTML source are just spaces; only block tags start a new line
-            self.parts.append(re.sub(r"\s+", " ", data))
-
-
-def strip_html(html: str | None) -> str:
-    """Plain text: tags removed, entities decoded, one line per block, no empty lines."""
-    parser = _TextExtractor()
-    parser.feed(html or "")
-    parser.close()
-    lines = (re.sub(r"\s+", " ", line).strip() for line in "".join(parser.parts).splitlines())
-    return "\n".join(line for line in lines if line)
 
 
 def job_text(job: dict) -> str:

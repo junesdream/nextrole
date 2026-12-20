@@ -15,13 +15,13 @@ from pydantic import BaseModel
 from nextrole import config, users
 from nextrole.analysis import gap_with_coverage
 from nextrole.integrations.github_issues import IssueContext, draft_issue
+from nextrole.llm import get_llm
 from nextrole.monitoring import UsageTracker, logger, with_step
 from nextrole.prompts import CAREER_COACH_SYSTEM, preferences_block
 from nextrole.rag.query_translation import QueryPlan, multi_query_search
 from nextrole.resilience import call_tool, call_with_fallback, start_report
 from nextrole.runtime import current_model, current_user_id
 from nextrole.tools.cv_skills import extract_skills as _extract_skills
-from nextrole.tools.cv_skills import get_llm
 from nextrole.tools.esco_mapping import map_to_esco as _map_to_esco
 from nextrole.tools.job_ad import compare_with_job_ad as _compare_with_job_ad
 from nextrole.tools.job_search import search_job_postings as _search_job_postings

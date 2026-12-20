@@ -21,6 +21,7 @@ from langchain_core.messages import AIMessage
 from pydantic import BaseModel
 
 from nextrole import agent, analysis, config
+from nextrole import llm as llm_module
 from nextrole.resilience import rate_limit_error, set_simulation
 from nextrole.tools import cv_skills
 from nextrole.tools.cv_skills import ExtractedSkills
@@ -221,7 +222,7 @@ def rate_limit_agent(events: Events) -> tuple[str, bool]:
 def rate_limit_structured(events: Events) -> tuple[str, bool]:
     set_simulation("llm_rate_limit")
     FakeStructuredLLM.used = []
-    with patch.object(cv_skills, "get_llm", FakeStructuredLLM):
+    with patch.object(llm_module, "get_llm", FakeStructuredLLM):
         skills = cv_skills.extract_skills(CV).skills
     passed = skills == ["Python", "SQL"] and FakeStructuredLLM.used == [config.FALLBACK_MODEL]
     return f"extract_skills answered by {', '.join(FakeStructuredLLM.used)}; {events.summary()}", passed
@@ -237,7 +238,7 @@ class AlwaysRateLimitedLLM(FakeStructuredLLM):
 
 def rate_limit_everywhere(events: Events) -> tuple[str, bool]:
     FakeStructuredLLM.used = []
-    with patch.object(cv_skills, "get_llm", AlwaysRateLimitedLLM):
+    with patch.object(llm_module, "get_llm", AlwaysRateLimitedLLM):
         try:
             cv_skills.extract_skills(CV)
         except RuntimeError as e:

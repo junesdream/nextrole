@@ -8,8 +8,8 @@ from pydantic import BaseModel, Field
 
 from nextrole import config
 from nextrole.guard import check_user_input
+from nextrole.llm import invoke_structured
 from nextrole.prompts import EXTRACT_JOB_AD_SYSTEM
-from nextrole.tools.cv_skills import invoke_structured
 from nextrole.tools.esco_mapping import map_to_esco
 from nextrole.tools.skill_coverage import check_skill_coverage
 from nextrole.tools.skill_gap import compute_skill_gap

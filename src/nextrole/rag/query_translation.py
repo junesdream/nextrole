@@ -6,10 +6,10 @@ from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
 from nextrole import config
+from nextrole.llm import invoke_structured
 from nextrole.prompts import QUERY_TRANSLATION_SYSTEM
 from nextrole.rag import retriever
 from nextrole.rag.hybrid import hybrid_search
-from nextrole.tools.cv_skills import invoke_structured
 
 
 class QueryPlan(BaseModel):

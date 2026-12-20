@@ -16,15 +16,9 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from nextrole import config
 from nextrole.rag.retriever import get_embeddings
+from nextrole.text_utils import parse_skills
 
 SHORT_AD_CHARS = 200
-
-
-def parse_skills(value) -> list[str]:
-    """esco_skills is one comma-separated string, e.g. 'Python, database, Scala'."""
-    if pd.isna(value):
-        return []
-    return [s.strip() for s in str(value).split(",") if s.strip()]
 
 
 def load_data() -> pd.DataFrame:

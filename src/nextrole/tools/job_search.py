@@ -2,10 +2,9 @@
 from pydantic import BaseModel
 
 from nextrole import config
-from nextrole.pipeline.live_update import strip_html
 from nextrole.rag import retriever
 from nextrole.rag.hybrid import hybrid_search
-from nextrole.text_utils import shorten_preview
+from nextrole.text_utils import shorten_preview, strip_html
 
 SNIPPET_CHARS = 300
 

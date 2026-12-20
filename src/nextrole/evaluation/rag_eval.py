@@ -19,11 +19,11 @@ from ragas.embeddings import LangchainEmbeddingsWrapper
 from ragas.llms import LangchainLLMWrapper
 
 from nextrole import config
+from nextrole.llm import get_llm
 from nextrole.monitoring import UsageTracker
-from nextrole.pipeline.ingest import parse_skills
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
-from nextrole.tools.cv_skills import get_llm
+from nextrole.text_utils import parse_skills
 
 # The legacy metrics still work with evaluate() + LangchainLLMWrapper; hide the v1.0 notice
 warnings.filterwarnings("ignore", message="Importing .* from 'ragas.metrics' is deprecated")

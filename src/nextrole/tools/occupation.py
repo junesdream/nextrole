@@ -5,9 +5,9 @@ import pandas as pd
 from pydantic import BaseModel
 
 from nextrole import config
-from nextrole.pipeline.ingest import parse_skills
 from nextrole.rag import retriever
 from nextrole.rag.hybrid import hybrid_search
+from nextrole.text_utils import parse_skills
 
 
 class OccupationRequirements(BaseModel):

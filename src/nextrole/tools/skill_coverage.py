@@ -6,8 +6,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel
 
+from nextrole.llm import invoke_structured
 from nextrole.prompts import SKILL_COVERAGE_STRICT_SYSTEM, SKILL_COVERAGE_SYSTEM
-from nextrole.tools.cv_skills import invoke_structured
 
 
 class CoveredSkill(BaseModel):

@@ -8,7 +8,7 @@ from nextrole import config
 from nextrole.rag.query_translation import multi_query_search
 
 EXPECTED_LABEL = "Database designers and administrators"
-OUT_FILE = config.PROJECT_ROOT / "docs" / "language-tests.md"
+OUT_FILE = config.DOCS_DIR / "language-tests.md"
 
 # Same meaning in every supported language
 QUESTIONS = {

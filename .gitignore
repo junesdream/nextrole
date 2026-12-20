@@ -9,15 +9,15 @@ __pycache__/
 .env
 
 # Generated data and local vector DB
-data/raw/
-data/processed/
+backend/data/raw/
+backend/data/processed/
 *.db
-chroma_db/
-data/schedule.json
-data/schedule_history.json
+backend/data/chroma_db/
+backend/data/schedule.json
+backend/data/schedule_history.json
 
 # Logs
-logs/
+backend/logs/
 
 # OS / editor
 .DS_Store

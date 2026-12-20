@@ -2,13 +2,13 @@
 
 ## Own MCP server (H6)
 
-`src/nextrole/mcp_server.py` makes the NextRole tools available to any MCP client
+`backend/src/nextrole/mcp_server.py` makes the NextRole tools available to any MCP client
 (Claude Code, Claude Desktop, MCP Inspector). It uses the official MCP Python SDK
 (`MCPServer`, the mcp 2.x name of `FastMCP`) and runs over **stdio**.
 
 ### What it exposes
 
-Server name: `nextrole`. Four tools that wrap the existing functions in `src/nextrole/tools/`
+Server name: `nextrole`. Four tools that wrap the existing functions in `backend/src/nextrole/tools/`
 and return their Pydantic result as JSON (`model_dump()`):
 
 | tool | parameters | returns |
@@ -23,12 +23,12 @@ and return their Pydantic result as JSON (`model_dump()`):
   (e.g. missing API key, empty knowledge base) come back as `{"error": "..."}` instead of an exception.
 - **Search settings:** `search_job_postings` and `get_occupation_requirements` use the same collection and
   search method as the analysis (`COLLECTION_JOBS_AGENT`, `USE_HYBRID_FOR_ANALYSIS`).
-- **Logging:** `monitoring.setup_logging` writes to `logs/nextrole.log` and stderr. Nothing is printed
+- **Logging:** `monitoring.setup_logging` writes to `backend/logs/nextrole.log` and stderr. Nothing is printed
   to stdout, because stdout is the MCP channel.
 
 ### Run
 
-Needs the Chroma knowledge base (`uv run python -m nextrole.pipeline.ingest`) and `OPENROUTER_API_KEY`
+From `backend/`. Needs the Chroma knowledge base (`uv run python -m nextrole.pipeline.ingest`) and `OPENROUTER_API_KEY`
 in `.env` (used for the query embeddings).
 
 ```bash
@@ -39,10 +39,10 @@ The server then waits for MCP messages on stdin; it is normally started by the c
 
 ### Connect it in Claude Code
 
-From any directory, with the absolute path of this project:
+From any directory, with the absolute path of the `backend/` folder:
 
 ```bash
-claude mcp add nextrole -- uv run --directory <ABSOLUTE PROJECT PATH> python -m nextrole.mcp_server
+claude mcp add nextrole -- uv run --directory <ABSOLUTE PATH TO backend/> python -m nextrole.mcp_server
 ```
 
 `--directory` makes `uv` use the project environment, and `.env` is found from there.
@@ -101,7 +101,7 @@ If no library matches, `resolve-library-id` returns a tool error with the text `
 `CONTEXT7_MAX_CANDIDATES = 3`. Optional `CONTEXT7_API_KEY` in `.env` (see `.env.example`) for higher rate
 limits; it is sent as the HTTP header `CONTEXT7_API_KEY`. Without a key, the server works with the free limits.
 
-### 3. Integration (`src/nextrole/integrations/context7.py`)
+### 3. Integration (`backend/src/nextrole/integrations/context7.py`)
 
 Plan steps use ESCO skill names ("use markup languages", "sales strategies"). Searching Context7 with
 these texts directly gave wrong hits (e.g. "C2PA Specifications" for a non-library skill), so an LLM
@@ -125,7 +125,7 @@ maps the skill to a library first.
 | `error` | LLM error, timeout (`asyncio.wait_for` + HTTP/read timeout = `timeout_s`), connection or HTTP error, other tool error; `error` holds a clear message |
 
 Both functions never raise; the MCP client wraps errors in `ExceptionGroup`s, which are unwrapped for the
-message. **Monitoring:** every Context7 call writes one log line (step `context7`) to `logs/nextrole.log`
+message. **Monitoring:** every Context7 call writes one log line (step `context7`) to `backend/logs/nextrole.log`
 with skill, status, library / candidates, duration and error (`WARNING` for errors); the LLM call is
 logged with tokens and cost (step `skill_to_library`) by the `UsageTracker`.
 

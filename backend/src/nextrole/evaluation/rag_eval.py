@@ -32,8 +32,8 @@ from ragas.metrics import AnswerRelevancy, ContextPrecision, ContextRecall, Fait
 N_OCCUPATIONS = 8
 N_REFERENCE_SKILLS = 10
 K = 4
-TESTSET_FILE = config.PROJECT_ROOT / "docs" / "rag-testset.json"
-REPORT_FILE = config.PROJECT_ROOT / "docs" / "rag-evaluation.md"
+TESTSET_FILE = config.DOCS_DIR / "rag-testset.json"
+REPORT_FILE = config.DOCS_DIR / "rag-evaluation.md"
 
 # name -> (collection, hybrid search); the letter before ":" is used by --only
 STRATEGIES = {

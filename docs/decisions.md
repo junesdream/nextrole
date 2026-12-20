@@ -497,3 +497,16 @@ the step.
 **Alternative:** Leave the helpers where they were and only add re-exports. Rejected, because the dependency direction stays wrong and the old paths keep working by accident. Splitting the plan page into several Streamlit pages was rejected too: it is one page for the user, only the code is split.
 
 **Learned:** Helpers should live in a neutral module as soon as a second layer uses them (the same lesson as Step 50). A mock must patch the module where the name is looked up, so moving a function also moves the patch target in the tests.
+
+## Step 54: Monorepo with backend/ and frontend/, FastAPI replaces Streamlit step by step
+
+**What:** The repo is now a monorepo. The Python project (`pyproject.toml`, `uv.lock`, `.python-version`, `.env.example`, `src/`, `tests/`, `.streamlit/` and the local `data/` and `logs/`) moved into `backend/` with `git mv`; `README.md`, `docs/` and `.gitignore` stay at the root.
+- **Paths:** `config.PROJECT_ROOT` is now `backend/`, so `data/` and `logs/` need no change. New `config.REPO_ROOT` and `config.DOCS_DIR` point to the shared `docs/` folder; analytics and the four evaluation scripts use `DOCS_DIR`. The `.gitignore` entries start with `backend/`. `pyproject.toml` reads `../README.md`, because the build fails without a readme file in `backend/`. All commands run from `backend/`; README and `docs/mcp.md` say so.
+- **FastAPI:** `fastapi` and `uvicorn` are dependencies. `nextrole/api/main.py` has the app, `GET /health` (`{"status": "ok"}`) and CORS for `http://localhost:3000`. Start it with `uv run uvicorn nextrole.api.main:app --reload` in `backend/`.
+- Streamlit keeps working next to it: `uv run streamlit run src/nextrole/app.py` from `backend/`. The frontend folder is not created yet.
+
+**Why:** The Streamlit pages mix UI and logic, so the app cannot get a normal web frontend. A separate Next.js frontend needs an HTTP API. Both live in one repo, so API and frontend change together and share `docs/`.
+
+**Alternative:** A second repository for the frontend, or a rewrite of the whole UI at once. Rejected, because two repos make a change that touches API and UI slow to review, and a big-bang rewrite leaves no working app in between. Instead each page moves to an endpoint and a Next.js page one at a time, and Streamlit is removed when the last page is moved.
+
+**Learned:** Moving a project folder breaks more than imports: anything that walks up from `__file__`, shared folders such as `docs/`, build metadata such as the readme path and the `.gitignore` patterns all assume the old root. A folder move needs a search for every path, not only a `git mv`.

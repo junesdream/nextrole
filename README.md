@@ -85,7 +85,8 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 ## 🛠️ Tech Stack
 
 - 🐍 **Python 3.12+**
-- 📦 **uv**: package and environment management (`src/` layout)
+- 📦 **uv**: package and environment management (`backend/` with `src/` layout)
+- ⚡ **FastAPI**: API backend in `backend/src/nextrole/api/` (first endpoint: `GET /health`); it will replace the Streamlit pages step by step, with a Next.js frontend in `frontend/` (not created yet)
 - 🎈 **Streamlit**: multi-page UI (`st.navigation`), Altair charts with click selection
 - 🦜 **LangChain v1**: `create_agent`, tools, middleware, structured output
 - 🔌 **langchain-openai → OpenRouter**: `openai/gpt-5-mini` (default LLM), `anthropic/claude-haiku-5.5` (choice + fallback), `google/gemini-3.8-flash`; `openai/text-embedding-3-small` (embeddings)
@@ -159,7 +160,7 @@ flowchart TD
     end
     arbeitnow["Arbeitnow API"]
 
-    monitoring["monitoring.py<br/>logs/nextrole.log · logs/events.jsonl"]
+    monitoring["monitoring.py<br/>backend/logs/nextrole.log · backend/logs/events.jsonl"]
 
     chat --> guard
     kb --> guard
@@ -204,11 +205,11 @@ flowchart TD
 [JobSet on Hugging Face]
         │  pipeline/data_prep.py   IT subset (17 ISCO codes), drop ads < 200 chars
         ▼
-[data/processed/jobset_it.csv]  1,248 ads
+[backend/data/processed/jobset_it.csv]  1,248 ads
         │  pipeline/ingest.py               chunk 1000/200 · embed · store (job_postings, skills, occupations)
         │  pipeline/ingest.py --only-full   1 ad = 1 document (job_postings_full)
         ▼
-[Chroma]  data/chroma_db/
+[Chroma]  backend/data/chroma_db/
 ```
 
 | File | Responsibility |
@@ -250,9 +251,12 @@ Single LLM calls (skill extraction, query translation, coverage check, learning 
 
 ## 🚀 Getting Started
 
+The repo is a monorepo: the Python code is in `backend/` (Streamlit app and FastAPI); `docs/` and this README are at the root. Run every command below from `backend/`.
+
 ### 1. Install dependencies
 
 ```bash
+cd backend
 uv sync
 ```
 
@@ -282,7 +286,7 @@ The token is only sent as an `Authorization` header to the GitHub API and is nev
 
 ### 3. Build the knowledge base
 
-Run from the project root:
+Run from `backend/`:
 
 ```bash
 uv run python -m nextrole.pipeline.data_prep          # download JobSet, keep the IT subset
@@ -295,6 +299,12 @@ uv run python -m nextrole.pipeline.live_update        # optional: live ads from 
 
 ```bash
 uv run streamlit run src/nextrole/app.py
+```
+
+Optional, the FastAPI backend (health check at http://localhost:8000/health):
+
+```bash
+uv run uvicorn nextrole.api.main:app --reload
 ```
 
 Optional, for scheduled live updates (set the schedule on the *Live updates* page first):
@@ -326,6 +336,8 @@ http://localhost:8501
 ---
 
 ## 🧪 Testing & quality
+
+Run from `backend/`:
 
 ```bash
 uv run pytest                                            # 367 unit + UI tests (AppTest), no API calls
@@ -364,7 +376,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
     (600 ads), IT filter on title/tags, HTML stripped, upsert by slug (unchanged ads are not re-embedded).
   - **Schedule:** set interval (15 min / 1 h / 1 day) and target role on the *Live updates* page, then start the worker
     `uv run python -m nextrole.pipeline.scheduler`. Each run (and its digest of new ads matching the target role)
-    is logged in `data/schedule_history.json`.
+    is logged in `backend/data/schedule_history.json`.
   - Real ads are mostly from Germany/EU and often in German or French; the occupation is a vote over the 17 IT
     occupations of JobSet, so non-IT ads that pass the keyword filter (e.g. tag "Engineering") still get an IT label.
 
@@ -374,7 +386,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 
 | Core requirement | Where | Evidence |
 |---|---|---|
-| Knowledge base for the domain | `pipeline/`, `data/chroma_db/` | 5 collections from 1,248 IT job ads + live ads |
+| Knowledge base for the domain | `pipeline/`, `backend/data/chroma_db/` | 5 collections from 1,248 IT job ads + live ads |
 | Retrieval with embeddings, chunking, similarity search | `pipeline/ingest.py`, `rag/retriever.py`, `rag/hybrid.py` | Chunking 1000/200, full ads, vector + hybrid search; [RAG evaluation](docs/rag-evaluation.md) |
 | Query translation + structured retrieval | `rag/query_translation.py`, `tools/job_search.py` | Translation + 3 variants; `esco_label` metadata filter; [language tests](docs/language-tests.md) 5/5 |
 | At least 3 tool calls | `agent.py`, `tools/` | 9 agent tools of different types: LLM extraction (`extract_skills`), retrieval (`map_to_esco`, `search_job_postings`), Python calculation (`compute_skill_gap`), external API (Arbeitnow live ads); every call shown in the chat ("Tool calls" expander). GitHub and Context7 integrations run on the plan page |
@@ -406,7 +418,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 | M7 · Export (PDF, CSV, JSON) | Medium | ✅ | Plan page download buttons; chat export |
 | M8 · Remote MCP integration | Medium | ✅ | Context7 on the plan page ([docs/mcp.md](docs/mcp.md)) |
 | M9 · Rate limiting / budget | Medium | ✅ | 5 requests/min, USD 0.50 per session |
-| M10 · Logging and monitoring | Medium | ✅ | `logs/nextrole.log`, `logs/events.jsonl` |
+| M10 · Logging and monitoring | Medium | ✅ | `backend/logs/nextrole.log`, `backend/logs/events.jsonl` |
 | H1 · Hybrid search | Hard | ✅ | Knowledge base checkbox, chat `search_knowledge` |
 | H2 · A/B test | Hard | ✅ | Knowledge base "Compare chunking A/B"; [RAG evaluation](docs/rag-evaluation.md) |
 | H3 · Scheduled updates | Hard | ✅ | Live updates page + `pipeline/scheduler.py` |
@@ -435,7 +447,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 
 - **Guest mode** works without an account; nothing is saved.
 - **Register / log in** in the sidebar (see [Getting Started](#6-sign-up--sign-in-optional)). Passwords are stored only
-  as bcrypt hashes in `data/users.db` (SQLite, created on first use). A failed login always shows the same message,
+  as bcrypt hashes in `backend/data/users.db` (SQLite, created on first use). A failed login always shows the same message,
   whether the user exists or not; login attempts are limited per session. Logging out clears the whole session.
 - **Memory across sessions** (per user, applied after login): `language`, `answer_length` (short | detailed),
   `target_role` and `note`. They go into the coach's system prompt as a "User preferences" block, marked as user data,
@@ -447,7 +459,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 - Rate limit and budget stay per browser session, also when logged in.
 - GitHub issue keys use a hash of the user id (guests share the key "guest").
 
-> **Privacy:** everything is stored locally in `data/users.db` (not in git, `*.db` is ignored), never sent anywhere
+> **Privacy:** everything is stored locally in `backend/data/users.db` (not in git, `*.db` is ignored), never sent anywhere
 > except that preferences and the CV are part of the prompt sent to the LLM via OpenRouter when you use the chat or
 > analysis. Passwords, hashes and memory values are never logged; analytics events contain metadata only, with the
 > user as a hash. This is a learning project: there is no e-mail verification or password reset, so do not reuse an

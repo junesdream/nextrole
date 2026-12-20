@@ -2,7 +2,7 @@
 name = "nextrole"
 version = "0.1.0"
 description = "RAG career coach for career changers into IT: CV skills, ESCO skill gap and an evidence-backed learning plan"
-readme = "README.md"
+readme = "../README.md"
 authors = [
     { name = "junesdream", email = "norisori@gmail.com" }
 ]
@@ -11,6 +11,7 @@ dependencies = [
     "altair>=6.3.0",
     "bcrypt>=5.0.0",
     "datasets>=5.1.0",
+    "fastapi>=0.168.3",
     "fpdf2>=2.8.9",
     "httpx>=0.28.1",
     "langchain>=1.4.7",
@@ -25,6 +26,7 @@ dependencies = [
     "ragas>=0.4.3",
     "rank-bm25>=0.2.2",
     "streamlit>=1.66.1",
+    "uvicorn>=0.54.0",
 ]
 
 [build-system]

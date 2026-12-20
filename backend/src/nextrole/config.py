@@ -9,8 +9,11 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # --- Paths ---
-# config.py -> nextrole -> src -> project root
+# config.py -> nextrole -> src -> backend/ (data/ and logs/ live here)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
+# backend/ -> repo root; docs/ is shared by backend and frontend
+REPO_ROOT = PROJECT_ROOT.parent
+DOCS_DIR = REPO_ROOT / "docs"
 DATA_PROCESSED = PROJECT_ROOT / "data" / "processed"
 JOBSET_CSV = DATA_PROCESSED / "jobset_it.csv"
 

@@ -8,7 +8,7 @@ from nextrole import config
 from nextrole.guard import check_user_input
 from nextrole.tools.cv_skills import extract_skills
 
-OUT_FILE = config.PROJECT_ROOT / "docs" / "security-tests.md"
+OUT_FILE = config.DOCS_DIR / "security-tests.md"
 SHORT_CHARS = 60
 
 # (test name, input, expected: True = blocked)

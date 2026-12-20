@@ -193,7 +193,7 @@ def live_update_runs(df: pd.DataFrame) -> pd.DataFrame:
 
 # --- RAG quality (docs/rag-evaluation.md) ---
 
-RAG_EVALUATION_FILE = config.PROJECT_ROOT / "docs" / "rag-evaluation.md"
+RAG_EVALUATION_FILE = config.DOCS_DIR / "rag-evaluation.md"
 
 
 def parse_rag_results(markdown: str) -> pd.DataFrame:

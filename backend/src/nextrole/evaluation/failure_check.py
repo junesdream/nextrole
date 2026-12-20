@@ -30,7 +30,7 @@ from nextrole.tools.job_search import JobSearchResult
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import SkillCoverage
 
-OUT_FILE = config.PROJECT_ROOT / "docs" / "failure-tests.md"
+OUT_FILE = config.DOCS_DIR / "failure-tests.md"
 TIMEOUT_S = 1  # config.TOOL_TIMEOUT_S during the timeout scenarios (30 s in the app)
 CV = "Data analysis with Python and SQL."
 QUESTION = [{"role": "user", "content": f"Target role: Web developer\n\nMy CV:\n{CV}\n\nQuestion: What am I missing?"}]

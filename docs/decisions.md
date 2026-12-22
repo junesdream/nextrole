@@ -524,3 +524,17 @@ the step.
 **Alternative:** A signed JWT. Rejected, because it stays valid until it expires unless the server keeps a block list, and then the server has state anyway. Keeping the token in `localStorage` was rejected, because any injected script could read it.
 
 **Learned:** Framework defaults can leak secrets: FastAPI's validation error echoes the input. `bcrypt` 5 raises `ValueError` for passwords over 72 bytes, so login must handle it. The rate limit lives in memory: it is per process, resets on restart, and behind a reverse proxy all users share the proxy's IP unless the forwarded address is configured.
+
+## Step 56: Rate limit and daily LLM budget per user on the server
+
+**What:**
+- New `nextrole/user_limits.py` with the tables `request_times` and `daily_usage` in `users.db`. A request is checked and recorded in one `BEGIN IMMEDIATE` transaction, so parallel requests cannot pass the limit. Timestamps older than 60 s are deleted.
+- Each user has `RATE_LIMIT_PER_MINUTE` requests per minute and `USER_DAILY_BUDGET_USD` (0.50) per UTC day. `UserUsageTracker`, a subclass of `UsageTracker`, saves cost and tokens after every LLM call, also when a later step of the request fails.
+- New `nextrole/api/limits.py`: the dependency `limit_user` for LLM endpoints (401 without login, 429 with `Retry-After`) and `GET /usage`, which does not count as a request.
+- Streamlit keeps its limits per browser session (`SESSION_BUDGET_USD`).
+
+**Why:** Limits in the browser session are reset by a new session or browser. The API uses the server's OpenRouter key, so the server has to enforce them per account.
+
+**Alternative:** Counters in memory, like the login limit of Step 55. Rejected, because a restart resets them and each process counts on its own. Reserving an estimated cost before a request was rejected too: the estimate would be rough and needs a correction after every call.
+
+**Learned:** The cost of a call is only known afterwards, so running requests can slightly exceed the budget; the next request is then blocked. Context variables set in a sync FastAPI dependency do not reach the endpoint, so `limit_user` is async. Embedding calls do not trigger LangChain callbacks, so their (small) cost is not counted. Anyone can register a new account with a fresh budget, so this limits one account, not the total cost.

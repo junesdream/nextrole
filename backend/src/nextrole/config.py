@@ -149,4 +149,5 @@ LLM_RETRY_BACKOFF_S = 2.0  # wait before the one retry of a failed LLM call
 
 # --- Limits (per browser session) ---
 RATE_LIMIT_PER_MINUTE = 5  # user requests (chat turn, analysis, search) per 60 s
-SESSION_BUDGET_USD = 0.50
+SESSION_BUDGET_USD = 0.50  # Streamlit
+USER_DAILY_BUDGET_USD = 0.50  # API: per user and UTC day (user_limits.py)

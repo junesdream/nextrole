@@ -1,0 +1,58 @@
+"""Per-user limits for endpoints that call an LLM, and GET /usage."""
+import math
+from typing import Annotated
+from uuid import uuid4
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel
+
+from nextrole import config, user_limits, users
+from nextrole.api.auth import get_current_user
+from nextrole.monitoring import log_event, update_event_context
+from nextrole.runtime import use_session
+
+router = APIRouter(tags=["usage"])
+
+CurrentUser = Annotated[users.User, Depends(get_current_user)]
+
+
+class Usage(BaseModel):
+    cost_usd: float
+    budget_usd: float
+    remaining_usd: float
+
+
+async def limit_user(user: CurrentUser) -> user_limits.UserUsageTracker:
+    """Dependency for LLM endpoints: 401 without login, 429 if a limit is reached.
+
+    Returns the tracker of the user; pass it as a callback to every LLM call.
+    async, because context variables set in a sync dependency do not reach the endpoint.
+    """
+    use_session(None, None, user.id)  # events get the user hash
+    blocked = await run_in_threadpool(user_limits.check_and_record_request, user.id)
+    if blocked:
+        reason, wait = blocked
+        seconds = math.ceil(wait)
+        log_event("rate_limit", step="limits", reason=reason)
+        if reason == "budget":
+            message = (
+                f"Your daily budget of USD {config.USER_DAILY_BUDGET_USD:.2f} is used up. "
+                "It resets at 00:00 UTC."
+            )
+        else:
+            message = (
+                f"Too many requests: max {config.RATE_LIMIT_PER_MINUTE} per minute. "
+                f"Please wait {seconds} s."
+            )
+        raise HTTPException(429, message, headers={"Retry-After": str(seconds)})
+    update_event_context(request_id=uuid4().hex)
+    return user_limits.UserUsageTracker(user.id)
+
+
+@router.get("/usage")
+def usage(user: CurrentUser) -> Usage:
+    """Today's cost and budget; does not count as a request."""
+    cost = user_limits.today_cost(user.id)
+    budget = config.USER_DAILY_BUDGET_USD
+    return Usage(cost_usd=cost, budget_usd=budget, remaining_usd=max(budget - cost, 0.0))

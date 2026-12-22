@@ -1,0 +1,83 @@
+// Typed client for the FastAPI backend. The session is an HttpOnly cookie,
+// so every request is sent with credentials: "include".
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export type User = { id: number; username: string };
+
+export type Usage = {
+  cost_usd: number;
+  budget_usd: number;
+  remaining_usd: number;
+};
+
+export class ApiError extends Error {
+  // status 0 means that the server could not be reached
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+type ValidationError = { loc: (string | number)[]; msg: string };
+
+const FALLBACK_MESSAGES: Record<number, string> = {
+  400: "The request was not valid.",
+  401: "Not logged in.",
+  422: "Please check your input.",
+  429: "Too many requests. Please wait a moment.",
+};
+
+// FastAPI sends "detail" as a string, or as a list of errors for 422
+async function errorMessage(response: Response): Promise<string> {
+  const body = await response.json().catch(() => null);
+  const detail: unknown = body?.detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail.length > 0) {
+    return (detail as ValidationError[])
+      .map((error) => `${error.loc.at(-1)}: ${error.msg}`)
+      .join(". ");
+  }
+  return (
+    FALLBACK_MESSAGES[response.status] ??
+    `Server error (${response.status}). Please try again.`
+  );
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...init,
+      credentials: "include",
+    });
+  } catch {
+    throw new ApiError(0, "Cannot reach the server. Is the API running?");
+  }
+  if (!response.ok) {
+    throw new ApiError(response.status, await errorMessage(response));
+  }
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}
+
+function postJson<T>(path: string, body: unknown): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export const api = {
+  register: (username: string, password: string) =>
+    postJson<User>("/auth/register", { username, password }),
+  login: (username: string, password: string) =>
+    postJson<User>("/auth/login", { username, password }),
+  logout: () => request<void>("/auth/logout", { method: "POST" }),
+  me: () => request<User>("/auth/me"),
+  usage: () => request<Usage>("/usage"),
+};

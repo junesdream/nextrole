@@ -538,3 +538,16 @@ the step.
 **Alternative:** Counters in memory, like the login limit of Step 55. Rejected, because a restart resets them and each process counts on its own. Reserving an estimated cost before a request was rejected too: the estimate would be rough and needs a correction after every call.
 
 **Learned:** The cost of a call is only known afterwards, so running requests can slightly exceed the budget; the next request is then blocked. Context variables set in a sync FastAPI dependency do not reach the endpoint, so `limit_user` is async. Embedding calls do not trigger LangChain callbacks, so their (small) cost is not counted. Anyone can register a new account with a fresh budget, so this limits one account, not the total cost.
+
+## Step 57: Login in the Next.js frontend with the existing session cookie
+
+**What:**
+- `frontend/src/lib/api.ts`: a small typed `fetch` client. It sends every request with `credentials: "include"`, turns the API's `detail` (text, or the list of a 422) into one readable message, and reports an unreachable server. The base URL is `NEXT_PUBLIC_API_URL` (default `http://localhost:8000`, see `frontend/.env.local.example`).
+- `/login`: log in and register (with repeat password). `/`: checks `GET /auth/me`, redirects to `/login` on 401, shows the username, today's usage from `GET /usage` and a logout button.
+- The backend is unchanged.
+
+**Why:** First page of the move from Streamlit to Next.js (Step 54). Every later page needs a logged-in user and the same way to call the API.
+
+**Alternative:** An auth library such as Auth.js, or a data library such as SWR. Rejected, because the session already lives in the backend and two pages do not need a cache. A redirect on the Next.js server (`proxy.ts` or a server component) was rejected too: it would only work while the cookie also reaches the frontend host, and the API has to check the session anyway.
+
+**Learned:** With `cacheComponents`, Next.js hides a left page with React `<Activity>` instead of unmounting it, so its state survives. The pages clear passwords and user data when they are hidden, and logout does a full page load. The frontend must be opened as `http://localhost:3000`: CORS allows only this origin, and with `127.0.0.1` on one side the `SameSite=Lax` cookie is not sent.

@@ -510,3 +510,17 @@ the step.
 **Alternative:** A second repository for the frontend, or a rewrite of the whole UI at once. Rejected, because two repos make a change that touches API and UI slow to review, and a big-bang rewrite leaves no working app in between. Instead each page moves to an endpoint and a Next.js page one at a time, and Streamlit is removed when the last page is moved.
 
 **Learned:** Moving a project folder breaks more than imports: anything that walks up from `__file__`, shared folders such as `docs/`, build metadata such as the readme path and the `.gitignore` patterns all assume the old root. A folder move needs a search for every path, not only a `git mv`.
+
+## Step 55: API login with a server-side session cookie
+
+**What:**
+- New `nextrole/sessions.py` with a `sessions` table in `users.db`: create, get user by token, delete. The token comes from `secrets.token_urlsafe(32)`, only its SHA-256 hash is stored, and it expires after `config.SESSION_DAYS` (7) days.
+- New `nextrole/api/auth.py`: `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` and the dependency `get_current_user`. Accounts and passwords stay in `users.py`.
+- The cookie is HttpOnly, SameSite=Lax, Path=/. `Secure` is on with `NEXTROLE_COOKIE_SECURE=1` (off for localhost). CORS allows credentials for the frontend origin.
+- Login and register share a limit of `RATE_LIMIT_PER_MINUTE` attempts per client IP (429). A 422 response of `/auth` does not repeat the request body, so the password is never returned.
+
+**Why:** Streamlit keeps the login in its own server session. A separate frontend needs the API to know the user on every request. With HttpOnly, JavaScript cannot read the token, and a server-side session can be ended at logout.
+
+**Alternative:** A signed JWT. Rejected, because it stays valid until it expires unless the server keeps a block list, and then the server has state anyway. Keeping the token in `localStorage` was rejected, because any injected script could read it.
+
+**Learned:** Framework defaults can leak secrets: FastAPI's validation error echoes the input. `bcrypt` 5 raises `ValueError` for passwords over 72 bytes, so login must handle it. The rate limit lives in memory: it is per process, resets on restart, and behind a reverse proxy all users share the proxy's IP unless the forwarded address is configured.

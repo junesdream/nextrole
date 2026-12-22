@@ -136,6 +136,11 @@ ANSWER_LENGTHS = ("short", "detailed")
 MAX_MEMORY_CHARS = 300  # language, answer_length, target_role
 MAX_NOTE_CHARS = 1000   # all notes together (one "note" item, new notes are appended)
 
+# --- API login sessions (sessions.py, api/auth.py) ---
+SESSION_DAYS = 7  # a session expires this long after login
+SESSION_COOKIE = "nextrole_session"
+COOKIE_SECURE = os.getenv("NEXTROLE_COOKIE_SECURE") == "1"  # set to 1 behind HTTPS; off for localhost
+
 # --- Resilience (resilience.py) ---
 DEV_MODE = os.getenv("NEXTROLE_DEV") == "1"  # shows the failure simulator in the sidebar
 TOOL_TIMEOUT_S = 30  # a tool or analysis step without a result after this counts as failed

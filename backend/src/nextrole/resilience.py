@@ -10,8 +10,10 @@
 Failures, retries and fallbacks are logged as events (types error, retry, fallback).
 """
 import contextvars
+import re
 import threading
 import time
+import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from time import perf_counter
@@ -119,6 +121,24 @@ def start_report() -> RunReport:
 
 # --- Tools ---
 
+def safe_traceback(error: BaseException) -> str:
+    """Stack and type of the error and its causes, without exception messages (they can quote user input).
+
+    Only for HTTP errors of the LLM provider its own message is added (e.g. why a 403), with keys removed.
+    """
+    parts: list[str] = []
+    current: BaseException | None = error
+    while current is not None and len(parts) < 5:
+        detail = type(current).__name__
+        if isinstance(current, openai.APIStatusError):
+            body = current.body if isinstance(current.body, dict) else {}
+            message = re.sub(r"sk-[\w-]+", "sk-***", str(body.get("message", "")))[:MAX_REASON_CHARS]
+            detail += f" (HTTP {current.status_code}: {message})"
+        parts.append("".join(traceback.format_tb(current.__traceback__)) + detail)
+        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+    return "\ncaused by:\n".join(parts)
+
+
 def tool_error(tool: str, reason: str, retryable: bool) -> dict:
     return {"status": "error", "tool": tool, "reason": reason, "retryable": retryable}
 
@@ -159,7 +179,12 @@ def call_tool[T](name: str, fn: Callable[..., T], *args: Any, timeout_s: float |
     else:
         return outcome["value"]
 
-    logger.warning("tool failed after %.1fs: %s", seconds, reason, extra={"step": name})
+    # Provider errors can quote the input, so only their type is logged here
+    error = outcome.get("error")
+    from_provider = error is not None and isinstance(error.__cause__ or error, openai.APIError)
+    logger.warning("tool failed after %.1fs: %s", seconds, kind if from_provider else reason, extra={"step": name})
+    if "error" in outcome:
+        logger.error("traceback:\n%s", safe_traceback(outcome["error"]), extra={"step": name})
     # Error type only: the message can contain user input
     log_event("error", step=name, tool=name, error=kind, retryable=retryable, duration_s=round(seconds, 3))
     return tool_error(name, reason, retryable)

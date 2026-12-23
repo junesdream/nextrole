@@ -594,3 +594,17 @@ the step.
 **Alternative:** Extract the skills from the CV again. Rejected, because the CV is often not stored, it costs one more LLM call and it ignores the user's edits.
 
 **Learned:** A pipeline that keeps the results of finished steps can also be started in the middle by filling in the first result.
+
+## Step 61: Learning plan in the API and Next.js
+
+**What:**
+- New `nextrole/learning_plans.py`: one record per user in the table `learning_plans` holds what Streamlit keeps in the browser session (analysis, created plans, Context7 proposals, created GitHub issues). "Delete all my data" removes it.
+- New `nextrole/api/learning_plan.py` (`GET` and `POST /learning-plan`, export as PDF, CSV, JSON) and `api/plan_steps.py` (Context7 resources and GitHub issue per step). The analysis, plan, export and integration code is the same as in Streamlit.
+- Creating a plan and searching resources use `limit_user`. A saved plan is shown again without counting a request.
+- Page `/learning-plan`: everything the Streamlit page shows. Card 3 on the start page links to it.
+
+**Why:** Third and last step of the path.
+
+**Alternative:** Keep the plan only in the browser and send it back for export and GitHub issues. Rejected, because the server would have to trust plan text and resource links from the client, and a reload would cost a new LLM call.
+
+**Learned:** What Streamlit keeps in `st.session_state` needs an explicit home in a web API. Small functions inside a Streamlit page cannot be imported without running the page, so the coverage note is written a second time in `api/plan_view.py`.

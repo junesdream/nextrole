@@ -2,14 +2,24 @@
 
 Run from backend/: uv run uvicorn nextrole.api.main:app --reload
 """
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from nextrole.api import auth, limits, profile
+from nextrole.api import auth, limits, profile, skill_gap
+from nextrole.monitoring import setup_logging
 
 FRONTEND_ORIGIN = "http://localhost:3000"  # Next.js dev server
 
-app = FastAPI(title="NextRole API")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    setup_logging()  # logs/nextrole.log and console, as in Streamlit
+    yield
+
+
+app = FastAPI(title="NextRole API", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[FRONTEND_ORIGIN],
@@ -20,6 +30,7 @@ app.add_middleware(
 app.include_router(auth.router)
 app.include_router(limits.router)
 app.include_router(profile.router)
+app.include_router(skill_gap.router)
 
 
 @app.get("/health")

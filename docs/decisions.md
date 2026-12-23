@@ -581,3 +581,16 @@ the step.
 **Alternative:** A multipart upload (needs the extra dependency `python-multipart`), so the PDF is sent as the request body instead. Skills as a new memory key was rejected, because it would also show up in the Streamlit memory page and the chat preferences.
 
 **Learned:** Streamlit kept the profile in the browser session. Without it, a CV that is not stored is gone after leaving the page, and saving again needs the CV again.
+
+## Step 60: Skill gap in the API and Next.js
+
+**What:**
+- New `nextrole/api/skill_gap.py`: `POST /skill-gap` compares the saved skills with the target role and, if given, with one job ad. It uses `limit_user`, so it is rate limited and LLM cost is recorded.
+- The role comparison is the Streamlit pipeline (`run_analysis_steps`), started with the saved skills instead of the CV extraction. The job ad comparison is `compare_with_job_ad` from the chat, with the same length check and input guard.
+- Page `/skill-gap`: matched and missing skills, covered skills with reasons, the job ads as sources. The learning plan comes later.
+
+**Why:** Second step of the path. The user's edited skill list should decide the result, not a new extraction from the CV.
+
+**Alternative:** Extract the skills from the CV again. Rejected, because the CV is often not stored, it costs one more LLM call and it ignores the user's edits.
+
+**Learned:** A pipeline that keeps the results of finished steps can also be started in the middle by filling in the first result.

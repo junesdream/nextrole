@@ -1,0 +1,128 @@
+"""Skill gap of the logged-in user: saved skills against the target role and, optionally, one job ad."""
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+
+from nextrole import config, profiles
+from nextrole.analysis import (
+    AnalysisProgress,
+    AnalysisResult,
+    compare_occupation,
+    run_analysis_steps,
+)
+from nextrole.api.limits import CurrentUser
+from nextrole.api.profile import Tracker
+from nextrole.monitoring import log_event
+from nextrole.resilience import call_tool, is_tool_error
+from nextrole.tools.cv_skills import ExtractedSkills
+from nextrole.tools.esco_mapping import normalized_skills
+from nextrole.tools.job_ad import JobAdComparison, check_ad_text, compare_with_job_ad
+from nextrole.tools.job_search import JobHit
+from nextrole.tools.occupation import match_hits
+from nextrole.tools.skill_coverage import CoveredSkill
+
+router = APIRouter(tags=["skill gap"])
+
+
+class SkillGapRequest(BaseModel):
+    job_ad: str = ""  # optional
+
+
+class OccupationGap(BaseModel):
+    """The skill gap against one occupation."""
+
+    occupation: str
+    match_score: float
+    match_hits: str
+    ad_count: int
+    have: list[str]
+    missing: list[str]
+    optional_missing: list[str]
+
+
+class SkillGapResponse(OccupationGap):
+    """The gap against the matched occupation, plus everything around it."""
+
+    target_role: str
+    votes: dict[str, int]  # occupation -> search hits
+    comparisons: list[OccupationGap]  # the other occupations in votes
+    step_durations: dict[str, float]  # step name -> seconds
+    covered: list[CoveredSkill]
+    sources: list[JobHit]
+    score_label: str
+    job_ad: JobAdComparison | None = None
+    job_ad_error: str | None = None  # the role's skill gap is shown anyway
+
+
+def _occupation_gap(result: AnalysisResult) -> OccupationGap:
+    occupation = result.occupation
+    return OccupationGap(
+        occupation=occupation.occupation,
+        match_score=occupation.match_score,
+        match_hits=match_hits(occupation),
+        ad_count=occupation.ad_count,
+        **result.gap.model_dump(),
+    )
+
+
+def _comparisons(result: AnalysisResult) -> list[OccupationGap]:
+    """What a click on a bar of the votes chart shows in Streamlit. No LLM call."""
+    gaps = []
+    for name in result.occupation.votes:
+        if name == result.occupation.occupation:
+            continue
+        try:
+            gaps.append(_occupation_gap(compare_occupation(result, name)))
+        except (ValueError, OSError) as e:
+            # The chart still shows the bar; it just cannot be compared
+            log_event("error", step="compare_occupation", error=type(e).__name__)
+    return gaps
+
+
+@router.post("/skill-gap")
+def skill_gap(body: SkillGapRequest, user: CurrentUser, tracker: Tracker) -> SkillGapResponse:
+    profile = profiles.get_profile(user.id)
+    if not profile.target_role or not profile.skills:
+        raise HTTPException(400, "Add a target role and skills on your profile first.")
+    ad_text = body.job_ad.strip()
+    if ad_text:
+        # Length and input guard, before any LLM call
+        try:
+            check_ad_text(ad_text)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    run_config = {"callbacks": [tracker]}
+    # The Streamlit pipeline; the saved (user-edited) skills replace the CV extraction step
+    start = AnalysisProgress(target_role=profile.target_role, extracted=ExtractedSkills(skills=profile.skills))
+    progress = run_analysis_steps("", profile.target_role, start, run_config=run_config)
+    if progress.error:
+        # Retrying does not help if the provider refuses the model or the key
+        if "PermissionDenied" in progress.error.reason:
+            raise HTTPException(502, "The AI provider refused the request. The server's API access must be checked.")
+        raise HTTPException(502, f"The skill gap analysis failed at step {progress.error.step}. Please try again.")
+
+    comparison, ad_error = None, None
+    if ad_text:
+        out = call_tool(
+            "compare_with_job_ad", compare_with_job_ad, ad_text, normalized_skills(progress.mapping), run_config
+        )
+        if not is_tool_error(out):
+            comparison = out
+        elif out["retryable"]:
+            ad_error = "The job ad comparison failed. Please try again."
+        else:
+            ad_error = "Could not compare this job ad. Check that it names skills."
+
+    result = progress.result()
+    return SkillGapResponse(
+        target_role=profile.target_role,
+        votes=result.occupation.votes,
+        comparisons=_comparisons(result),
+        step_durations=result.step_durations,
+        covered=result.coverage.covered,
+        sources=result.jobs.hits,
+        score_label=config.SCORE_LABEL,
+        job_ad=comparison,
+        job_ad_error=ad_error,
+        **_occupation_gap(result).model_dump(),
+    )

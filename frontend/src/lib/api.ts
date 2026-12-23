@@ -22,6 +22,50 @@ export type ProfileUpdate = Profile & {
   remember_cv: boolean;
 };
 
+export type JobSource = {
+  ad_id: number | null;
+  esco_label: string | null;
+  score: number;
+  snippet: string;
+};
+
+export type JobAdComparison = {
+  title: string | null;
+  have: string[];
+  missing_required: string[];
+  missing_nice_to_have: string[];
+  coverage: CoveredSkill[];
+};
+
+export type CoveredSkill = {
+  required_skill: string;
+  covered_by: string;
+  reason: string;
+};
+
+export type OccupationGap = {
+  occupation: string;
+  match_score: number;
+  match_hits: string;
+  ad_count: number;
+  have: string[];
+  missing: string[];
+  optional_missing: string[];
+};
+
+// The gap against the matched occupation, plus everything around it
+export type SkillGap = OccupationGap & {
+  target_role: string;
+  votes: Record<string, number>; // occupation -> search hits
+  comparisons: OccupationGap[];
+  step_durations: Record<string, number>; // step -> seconds
+  covered: CoveredSkill[];
+  sources: JobSource[];
+  score_label: string;
+  job_ad: JobAdComparison | null;
+  job_ad_error: string | null;
+};
+
 export class ApiError extends Error {
   // status 0 means that the server could not be reached
   constructor(
@@ -106,4 +150,5 @@ export const api = {
     }),
   extractSkills: (cv_text: string) =>
     postJson<{ skills: string[] }>("/profile/extract", { cv_text }),
+  skillGap: (job_ad: string) => postJson<SkillGap>("/skill-gap", { job_ad }),
 };

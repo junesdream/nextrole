@@ -551,3 +551,19 @@ the step.
 **Alternative:** An auth library such as Auth.js, or a data library such as SWR. Rejected, because the session already lives in the backend and two pages do not need a cache. A redirect on the Next.js server (`proxy.ts` or a server component) was rejected too: it would only work while the cookie also reaches the frontend host, and the API has to check the session anyway.
 
 **Learned:** With `cacheComponents`, Next.js hides a left page with React `<Activity>` instead of unmounting it, so its state survives. The pages clear passwords and user data when they are hidden, and logout does a full page load. The frontend must be opened as `http://localhost:3000`: CORS allows only this origin, and with `127.0.0.1` on one side the `SameSite=Lax` cookie is not sent.
+
+## Step 58: One website design for the Next.js frontend
+
+**What:**
+- The root layout has a header (logo, language menu, light/dark toggle, login state) and a footer on every page. Dark is the default theme (`next-themes`).
+- `AuthProvider` holds the login state for the header and the pages and checks `GET /auth/me` again on every page change.
+- Logged out, `/` and `/login` show the same start page: pitch, three steps and the login/register card (`/login?mode=register` opens registration). `/` no longer redirects to `/login`. Logged in, `/` shows the dashboard.
+- A small canvas draws a faint letter rain behind the start page, off for `prefers-reduced-motion`.
+- The language choice is stored in `localStorage`. Nothing reads it for AI answers yet, and the UI stays English.
+- Fixed the font variable in `globals.css`: `--font-sans` pointed to itself, so Geist was not used.
+
+**Why:** Every later page needs the same frame and the same login state.
+
+**Alternative:** Each page renders its own header and asks the API itself (duplicate requests, and header and page can disagree). Server-side login check: rejected for the reason in Step 57.
+
+**Learned:** `useSearchParams` needs a `Suspense` boundary when pages are prerendered. Pages kept alive by `<Activity>` stay in the DOM, so form fields use `useId`.

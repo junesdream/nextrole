@@ -1,5 +1,6 @@
 import { RoleGap } from "@/components/skill-gap/role-gap";
 import { CoveredList, SkillList } from "@/components/skill-gap/skill-list";
+import { Sources } from "@/components/skill-gap/sources";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SkillGap } from "@/lib/api";
 
@@ -53,22 +54,10 @@ export function Results({ result }: { result: SkillGap }) {
               ))}
             </ul>
           </details>
-          <details>
-            <summary className="cursor-pointer text-primary">
-              Sources ({result.sources.length} job ads)
-            </summary>
-            <ul className="mt-2 space-y-3">
-              {result.sources.map((source) => (
-                <li key={source.ad_id}>
-                  <p className="font-medium">
-                    Ad {source.ad_id} · {source.esco_label} ·{" "}
-                    {result.score_label} {source.score.toFixed(3)}
-                  </p>
-                  <p className="text-muted-foreground">{source.snippet}</p>
-                </li>
-              ))}
-            </ul>
-          </details>
+          <Sources
+            sources={result.sources}
+            scoreLabel={result.score_label}
+          />
         </CardContent>
       </Card>
     </>

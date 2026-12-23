@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { CoveredList, SkillList } from "@/components/skill-gap/skill-list";
 import { VotesChart } from "@/components/skill-gap/votes-chart";
@@ -30,7 +30,17 @@ function Metrics({ gap }: { gap: OccupationGap }) {
 }
 
 // The gap against the matched occupation, or against one picked in the chart
-export function RoleGap({ result }: { result: SkillGap }) {
+export function RoleGap({
+  result,
+  renderMissing,
+}: {
+  result: Pick<
+    SkillGap,
+    keyof OccupationGap | "votes" | "comparisons" | "covered"
+  >;
+  // Replaces the list of missing skills (learning plan: with checkboxes)
+  renderMissing?: (gap: OccupationGap) => ReactNode;
+}) {
   const [picked, setPicked] = useState("");
   const compared = result.comparisons.find((c) => c.occupation === picked);
   const gap = compared ?? result;
@@ -72,7 +82,11 @@ export function RoleGap({ result }: { result: SkillGap }) {
       <Metrics gap={gap} />
       <p className="text-xs text-muted-foreground">{gap.match_hits}.</p>
       <SkillList title="You have" skills={gap.have} />
-      <SkillList title="Missing (required)" skills={gap.missing} />
+      {renderMissing ? (
+        renderMissing(gap)
+      ) : (
+        <SkillList title="Missing (required)" skills={gap.missing} />
+      )}
       <SkillList
         title="Missing (nice to have)"
         skills={gap.optional_missing}

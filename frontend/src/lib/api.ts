@@ -1,7 +1,7 @@
 // Typed client for the FastAPI backend. The session is an HttpOnly cookie,
 // so every request is sent with credentials: "include".
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export type User = { id: number; username: string };
 
@@ -87,7 +87,7 @@ const FALLBACK_MESSAGES: Record<number, string> = {
 };
 
 // FastAPI sends "detail" as a string, or as a list of errors for 422
-async function errorMessage(response: Response): Promise<string> {
+export async function errorMessage(response: Response): Promise<string> {
   const body = await response.json().catch(() => null);
   const detail: unknown = body?.detail;
   if (typeof detail === "string") return detail;
@@ -102,7 +102,7 @@ async function errorMessage(response: Response): Promise<string> {
   );
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -119,7 +119,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
-function postJson<T>(
+export function postJson<T>(
   path: string,
   body: unknown,
   method = "POST",

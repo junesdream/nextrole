@@ -5,7 +5,7 @@ Run from backend/: uv run uvicorn nextrole.api.main:app --reload
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from nextrole.api import auth, limits
+from nextrole.api import auth, limits, profile
 
 FRONTEND_ORIGIN = "http://localhost:3000"  # Next.js dev server
 
@@ -19,6 +19,7 @@ app.add_middleware(
 )
 app.include_router(auth.router)
 app.include_router(limits.router)
+app.include_router(profile.router)
 
 
 @app.get("/health")

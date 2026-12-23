@@ -8,7 +8,7 @@ import type { Usage } from "@/lib/api";
 
 export function UsageCard({ usage }: { usage: Usage }) {
   return (
-    <Card>
+    <Card size="sm">
       <CardHeader>
         <CardTitle>
           <h2>Today&apos;s usage</h2>

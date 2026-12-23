@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
+import { StepCards } from "@/components/step-cards";
 import { UsageCard } from "@/components/usage-card";
 import { api, ApiError, type Usage, type User } from "@/lib/api";
 
@@ -38,11 +39,12 @@ export function Dashboard({ user }: { user: User }) {
   return (
     <div className="w-full max-w-xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold">Dashboard</h1>
+        <h1 className="text-2xl font-semibold">Your next role</h1>
         <p className="mt-1 text-muted-foreground">
           Logged in as <strong>{user.username}</strong>
         </p>
       </div>
+      <StepCards />
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

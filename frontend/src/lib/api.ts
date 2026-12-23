@@ -11,6 +11,17 @@ export type Usage = {
   remaining_usd: number;
 };
 
+export type Profile = {
+  target_role: string;
+  cv_text: string; // empty unless the CV is stored in the account
+  skills: string[];
+};
+
+export type ProfileUpdate = Profile & {
+  remember_role: boolean;
+  remember_cv: boolean;
+};
+
 export class ApiError extends Error {
   // status 0 means that the server could not be reached
   constructor(
@@ -64,9 +75,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T;
 }
 
-function postJson<T>(path: string, body: unknown): Promise<T> {
+function postJson<T>(
+  path: string,
+  body: unknown,
+  method = "POST",
+): Promise<T> {
   return request<T>(path, {
-    method: "POST",
+    method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -80,4 +95,15 @@ export const api = {
   logout: () => request<void>("/auth/logout", { method: "POST" }),
   me: () => request<User>("/auth/me"),
   usage: () => request<Usage>("/usage"),
+  profile: () => request<Profile>("/profile"),
+  saveProfile: (update: ProfileUpdate) =>
+    postJson<Profile>("/profile", update, "PUT"),
+  readCvPdf: (file: File) =>
+    request<{ cv_text: string }>("/profile/pdf", {
+      method: "POST",
+      headers: { "Content-Type": "application/pdf" },
+      body: file,
+    }),
+  extractSkills: (cv_text: string) =>
+    postJson<{ skills: string[] }>("/profile/extract", { cv_text }),
 };

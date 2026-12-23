@@ -567,3 +567,17 @@ the step.
 **Alternative:** Each page renders its own header and asks the API itself (duplicate requests, and header and page can disagree). Server-side login check: rejected for the reason in Step 57.
 
 **Learned:** `useSearchParams` needs a `Suspense` boundary when pages are prerendered. Pages kept alive by `<Activity>` stay in the DOM, so form fields use `useId`.
+
+## Step 59: Profile in the API and Next.js
+
+**What:**
+- New `nextrole/api/profile.py`: `GET /profile`, `PUT /profile`, `POST /profile/pdf` (PDF to text) and `POST /profile/extract`. Only the extraction calls the LLM; it uses `limit_user`, so it is rate limited and its cost is recorded for the user.
+- New `nextrole/profiles.py`: the input checks of the Streamlit Profile page (target role length and guard, CV not empty and at most 20,000 chars). Role and CV are the same memory items as in Streamlit; the CV is stored only with the opt-in.
+- New: an editable skill list in the table `profile_skills`. Each skill passes the guard, at most 100 skills. "Delete all my data" removes it too.
+- Frontend: page `/profile`, and three step cards on the start page after login.
+
+**Why:** Profile is the first step of the path; skill gap and learning plan need it.
+
+**Alternative:** A multipart upload (needs the extra dependency `python-multipart`), so the PDF is sent as the request body instead. Skills as a new memory key was rejected, because it would also show up in the Streamlit memory page and the chat preferences.
+
+**Learned:** Streamlit kept the profile in the browser session. Without it, a CV that is not stored is gone after leaving the page, and saving again needs the CV again.

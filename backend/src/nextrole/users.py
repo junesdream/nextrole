@@ -45,6 +45,10 @@ CREATE TABLE IF NOT EXISTS memories (
     updated_at TEXT NOT NULL,
     UNIQUE (user_id, key)
 );
+CREATE TABLE IF NOT EXISTS profile_skills (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    skills TEXT NOT NULL
+);
 """
 
 
@@ -195,6 +199,8 @@ def delete_all(user_id: int) -> int:
     """Delete all memory items of the user (incl. the stored CV); the account stays. Returns the count."""
     with closing(_connect()) as conn, conn:
         deleted = conn.execute("DELETE FROM memories WHERE user_id = ?", (user_id,)).rowcount
+        # The skills saved on the web profile page are personal data too (not counted)
+        conn.execute("DELETE FROM profile_skills WHERE user_id = ?", (user_id,))
     logger.info("all memory deleted: user_id=%d count=%d", user_id, deleted, extra={"step": "memory"})
     return deleted
 

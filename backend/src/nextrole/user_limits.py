@@ -5,7 +5,8 @@ Stored in the database, so a new login, session or browser does not reset them.
 import sqlite3
 import threading
 import time
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -109,10 +110,19 @@ class UserUsageTracker(UsageTracker):
         return "(message not logged)"  # API: a provider message can quote the user's text
 
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
-        # The lock keeps the difference of the totals to this one call
+        with self._saved():
+            super().on_llm_end(response, run_id=run_id, **kwargs)
+
+    def add_embedding_usage(self, texts: list[str], seconds: float) -> None:
+        with self._saved():
+            super().add_embedding_usage(texts, seconds)
+
+    @contextmanager
+    def _saved(self) -> Iterator[None]:
+        """Save what the call inside adds to the totals. The lock keeps the difference to this one call."""
         with self._save_lock:
             before = self.totals()
-            super().on_llm_end(response, run_id=run_id, **kwargs)
+            yield
             after = self.totals()
             add_usage(
                 self.user_id,

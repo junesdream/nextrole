@@ -748,3 +748,22 @@ the step.
 **Differences to Streamlit:** Guests see example data and cannot run an analysis (Step 66).
 
 **Left for later:** Some functions have no caller outside tests now: `users.load_profile`, `users.reset_session`, `limits.check_request` and `check_budget`, `config.SESSION_BUDGET_USD`, `learning_plan.selected_skills` and `overview_rows`.
+
+## Step 71: Semantic skill matching
+
+**What:**
+- Both comparisons (occupation skills and job ad skills) now match in this order (`tools/skill_match.py`): equal names, then cosine similarity of the name embeddings from `config.SKILL_MATCH_MIN_SIMILARITY` on, then the LLM coverage check for the required skills that are still open (normal or strict prompt as before).
+- The user's own wording and the ESCO name both count; the result shows the own wording ("Matched by name" in the web app, `matches` in the API, agent and MCP results).
+- Embeddings are cached in SQLite (`data/embedding_cache.db`, keyed by a hash of model and text), and missing names go out in one batched call.
+- The call uses the request's key. Its estimated cost counts towards the daily budget and the session usage.
+- A failed call fails the coverage step, or the job ad comparison, like other API errors.
+- The analysis matches the skills of all voted occupations at once and stores the matches, so comparing occupations, the saved plan and exports make no API call.
+- Labelled pairs in `docs/skill-match-pairs.json`; `evaluation/skill_match_eval.py` compares thresholds and writes `docs/skill-match-evaluation.md`.
+
+**Why:** Only equal labels matched, and the strict job ad check did not count "CI" as "CI/CD" or "Jest" as "test automation".
+
+**Alternative:** Loosen the strict LLM prompt. Rejected, because it would infer skills from related tools again, and an LLM answer has no threshold that can be measured.
+
+**Threshold:** 0.70 is a start value and has not been measured. A false match hides a real gap, so choose it from the false matches first.
+
+**Limits:** A name embedding measures how close two names are, not whether one skill includes the other: a tool and its practice ("Jest", "test automation") can score lower than two different languages ("Java", "JavaScript"). The cost is estimated because the embeddings client returns no token count. Saved analyses keep their old matches until the profile changes.

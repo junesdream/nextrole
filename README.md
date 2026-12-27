@@ -526,7 +526,7 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Job ad extraction depends on the LLM:** which skills are extracted from an ad, and how they are named, can vary between runs.
 - **No image-only PDFs or screenshots for job ads:** the chat reads text from PDF and TXT files only; a scanned PDF or a screenshot has no text to read.
 - **No learning plan for a specific job ad yet:** the job ad comparison is not used for the learning plan.
-- **Strict coverage in the job ad comparison misses related skills.** Only the same skill, a direct synonym or an abbreviation counts. In the final test, "CI" and "GitHub Actions" did not count as "CI/CD", "Jest" and "Cypress" not as "test automation", and a React portfolio does not count as "application development". Next step: semantic matching with embeddings.
+- **Related skills can still be missed.** Equal names, similar names (embedding similarity, `SKILL_MATCH_MIN_SIMILARITY`) and, for required skills, an LLM check count; in the job ad comparison that check accepts only the same skill, a direct synonym or an abbreviation. Name similarity does not know that a tool belongs to a practice, so "Jest" may not count as "test automation". The threshold is not measured yet: run `uv run python -m nextrole.evaluation.skill_match_eval`.
 ---
 
 ## 🔭 Next Steps

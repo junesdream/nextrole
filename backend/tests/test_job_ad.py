@@ -11,7 +11,6 @@ from nextrole.tools import job_ad
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_ad import (
     JobAdSkills,
-    clean_user_skills,
     compare_with_job_ad,
     extract_job_ad_skills,
     is_job_ad_message,
@@ -21,6 +20,7 @@ from nextrole.tools.skill_coverage import (
     SkillCoverage,
     check_skill_coverage,
 )
+from nextrole.tools.skill_match import as_names
 
 AD = """Junior Web Developer (m/w/d)
 Must have: JavaScript, HTML, Git. Nice to have: Docker, React."""
@@ -204,7 +204,7 @@ def test_extraction_schema_asks_for_english_skill_names():
 # --- None values in user_skills (CV skills without an ESCO match) ---
 
 def test_none_and_empty_user_skills_are_dropped():
-    assert clean_user_skills(["CSS", "React", None, "", "  ", " Python ", "CSS"]) == ["CSS", "React", "Python"]
+    assert list(as_names(["CSS", "React", None, "", "  ", " Python ", "CSS"])) == ["CSS", "React", "Python"]
 
 
 def test_none_in_user_skills_does_not_break_the_comparison():

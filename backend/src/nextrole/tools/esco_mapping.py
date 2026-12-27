@@ -57,6 +57,12 @@ def normalized_skills(mapping: EscoMapping) -> list[str]:
     return [m.esco_skill for m in mapping.matches]
 
 
+def skill_names(mapping: EscoMapping) -> dict[str, str]:
+    """Every name of the user's skills (ESCO and own wording) -> own wording, for skill_match."""
+    names = {m.esco_skill: m.cv_skill for m in mapping.matches}
+    return names | {m.cv_skill: m.cv_skill for m in mapping.matches}
+
+
 if __name__ == "__main__":
     cv_skills = ["REST APIs", "Python", "FastAPI", "SQL", "PostgreSQL", "Docker", "React"]
     for m in map_to_esco(cv_skills).matches:

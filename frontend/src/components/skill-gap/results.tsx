@@ -1,5 +1,9 @@
 import { RoleGap } from "@/components/skill-gap/role-gap";
-import { CoveredList, SkillList } from "@/components/skill-gap/skill-list";
+import {
+  CoveredList,
+  MatchList,
+  SkillList,
+} from "@/components/skill-gap/skill-list";
 import { Sources } from "@/components/skill-gap/sources";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { SkillGap } from "@/lib/api";
@@ -22,6 +26,7 @@ export function Results({ result }: { result: SkillGap }) {
           </CardHeader>
           <CardContent className="space-y-4">
             <SkillList title="You have" skills={ad.have} />
+            <MatchList matches={ad.matches} />
             <SkillList title="Missing (required)" skills={ad.missing_required} />
             <SkillList
               title="Missing (nice to have)"

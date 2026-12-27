@@ -4,6 +4,20 @@ import json
 import pytest
 
 from nextrole import config
+from nextrole.rag import embedding_cache
+
+
+@pytest.fixture(autouse=True)
+def skill_embeddings(tmp_path, monkeypatch):
+    """No embedding calls for skill matching: every name gets its own direction, so only equal names match."""
+    monkeypatch.setattr(config, "EMBEDDING_CACHE_DB", tmp_path / "embedding_cache.db")
+    axes: dict[str, int] = {}
+
+    def vector(text):
+        axis = axes.setdefault(text.lower(), len(axes))
+        return [float(i == axis) for i in range(512)]
+
+    monkeypatch.setattr(embedding_cache, "_request_embeddings", lambda texts: [vector(t) for t in texts])
 
 
 @pytest.fixture(autouse=True)

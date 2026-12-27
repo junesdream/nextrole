@@ -3,10 +3,12 @@ import pytest
 from fastapi.testclient import TestClient
 from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
+from langchain_openai import OpenAIEmbeddings
 
 from nextrole import analysis, config, profiles, users
 from nextrole.api import auth
 from nextrole.api.main import app
+from nextrole.rag import embedding_cache
 from nextrole.tools import job_ad
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_search import JobHit, JobSearchResult
@@ -14,6 +16,7 @@ from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import CoveredSkill, SkillCoverage
 
 PASSWORD = "correct horse 42"
+REAL_REQUEST = embedding_cache._request_embeddings  # before conftest replaces it
 
 
 def fake_mapping(skills):
@@ -81,6 +84,16 @@ def test_skill_gap_with_sources_and_cost():
     assert body["sources"][0]["ad_id"] == 7
     assert body["job_ad"] is None
     assert client.get("/usage").json()["cost_usd"] > 0
+
+
+def test_embedding_cost_counts_towards_the_budget(monkeypatch):
+    monkeypatch.setattr(embedding_cache, "_request_embeddings", REAL_REQUEST)
+    monkeypatch.setattr(OpenAIEmbeddings, "embed_documents", lambda self, texts, *a, **k: [[1.0, 0.0] for _ in texts])
+    client = login()
+    assert client.post("/skill-gap", json={}).status_code == 200
+    llm_cost = 1000 * config.PRICES_PER_1M[config.LLM_MODEL]["output"] / 1_000_000
+    assert client.get("/usage").json()["cost_usd"] > llm_cost
+    assert client.get("/usage/session").json()["calls"] == 2  # coverage check + one embedding call
 
 
 def two_occupations(monkeypatch, compared):

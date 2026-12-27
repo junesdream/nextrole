@@ -11,7 +11,7 @@ from nextrole import config, sessions, user_limits
 from nextrole.api.ai_choice import AiChoice, ai_choice
 from nextrole.api.auth import get_current_user
 from nextrole.monitoring import log_event, update_event_context
-from nextrole.runtime import has_api_key, use_session
+from nextrole.runtime import has_api_key, set_usage_tracker, use_session
 
 router = APIRouter(tags=["usage"])
 NO_API_KEY = (
@@ -57,7 +57,9 @@ async def limit_user(user: CurrentUser, ai: Ai) -> user_limits.UserUsageTracker:
             )
         raise HTTPException(429, message, headers={"Retry-After": str(seconds)})
     update_event_context(request_id=uuid4().hex)
-    return user_limits.UserUsageTracker(user.id, user.session_id)
+    tracker = user_limits.UserUsageTracker(user.id, user.session_id)
+    set_usage_tracker(tracker)  # embedding calls count towards the budget too
+    return tracker
 
 
 class SessionUsage(BaseModel):

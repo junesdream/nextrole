@@ -78,6 +78,12 @@ JOB_AD_MIN_CHARS = 1500  # chat messages longer than this count as a pasted job 
 MAX_MESSAGE_CHARS = 2000  # longer chat messages / search questions are rejected
 ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance <= this
 
+# --- Semantic skill matching (tools/skill_match.py) ---
+# A user skill counts for a required skill with another name if the cosine similarity of their
+# embeddings is at least this. Start value, not measured: run evaluation/skill_match_eval.py
+SKILL_MATCH_MIN_SIMILARITY = 0.70
+EMBEDDING_CACHE_DB = PROJECT_ROOT / "data" / "embedding_cache.db"  # *.db is in .gitignore
+
 # --- Live job ads (Arbeitnow, free public API, no key) ---
 ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"  # 300 ads per page, newest first
 LIVE_MAX_PAGES = 2

@@ -18,11 +18,12 @@ from nextrole.api.progress import Emit, step, stream, wants_stream
 from nextrole.monitoring import log_event
 from nextrole.resilience import call_tool, is_refusal, is_tool_error
 from nextrole.tools.cv_skills import ExtractedSkills
-from nextrole.tools.esco_mapping import normalized_skills
+from nextrole.tools.esco_mapping import skill_names
 from nextrole.tools.job_ad import JobAdComparison, check_ad_text, compare_with_job_ad
 from nextrole.tools.job_search import JobHit
 from nextrole.tools.occupation import match_hits
 from nextrole.tools.skill_coverage import CoveredSkill
+from nextrole.tools.skill_match import MatchedSkill
 
 router = APIRouter(tags=["skill gap"])
 
@@ -41,6 +42,7 @@ class OccupationGap(BaseModel):
     have: list[str]
     missing: list[str]
     optional_missing: list[str]
+    matches: list[MatchedSkill] = []  # which user skill matched which skill in have
 
 
 class SkillGapResponse(OccupationGap):
@@ -59,11 +61,13 @@ class SkillGapResponse(OccupationGap):
 
 def _occupation_gap(result: AnalysisResult) -> OccupationGap:
     occupation = result.occupation
+    have = set(result.gap.have)  # lowercase names; the matches also cover the other occupations
     return OccupationGap(
         occupation=occupation.occupation,
         match_score=occupation.match_score,
         match_hits=match_hits(occupation),
         ad_count=occupation.ad_count,
+        matches=[m for m in result.matches if m.required_skill.strip().lower() in have],
         **result.gap.model_dump(),
     )
 
@@ -121,7 +125,7 @@ def _analyze(profile: profiles.Profile, ad_text: str, tracker: Tracker, emit: Em
     if ad_text:
         step(emit, "compare_with_job_ad", "running")
         out = call_tool(
-            "compare_with_job_ad", compare_with_job_ad, ad_text, normalized_skills(progress.mapping), run_config
+            "compare_with_job_ad", compare_with_job_ad, ad_text, skill_names(progress.mapping), run_config
         )
         step(emit, "compare_with_job_ad", "failed" if is_tool_error(out) else "done")
         if not is_tool_error(out):

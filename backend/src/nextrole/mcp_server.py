@@ -130,9 +130,10 @@ def compute_skill_gap(
 ) -> dict:
     """Compare the user's skills with the required (and optional) skills of an occupation.
 
-    Use ESCO names for user_skills (from map_to_esco) and the lists from get_occupation_requirements.
-    Required skills that the user's skills clearly cover (e.g. "SQL" covers "use query languages")
-    count as present; see "coverage" for the reasons. Matching is case-insensitive.
+    Use cv_skill and esco_skill of every match from map_to_esco as user_skills, and the lists from
+    get_occupation_requirements. Skills with an equal (case-insensitive) or similar name count as present,
+    see "matches"; so do required skills that the user's skills clearly cover (e.g. "SQL" covers
+    "use query languages"), see "coverage".
 
     Args:
         user_skills: Skills the user has.
@@ -140,7 +141,8 @@ def compute_skill_gap(
         optional_skills: Optional nice-to-have skills.
 
     Returns: {"have", "missing", "optional_missing", "coverage": [{"required_skill",
-    "covered_by", "reason"}]} or {"error"}.
+    "covered_by", "reason"}], "matches": [{"required_skill", "user_skill", "method", "similarity"}]}
+    or {"error"}.
     """
     tool = "compute_skill_gap"
     error = (
@@ -152,10 +154,14 @@ def compute_skill_gap(
         return _error(tool, error)
     try:
         # Same coverage-before-gap step as the agent and the analysis pipeline
-        coverage, gap = gap_with_coverage(user_skills, required_skills, optional_skills)
+        coverage, gap, matches = gap_with_coverage(user_skills, required_skills, optional_skills)
     except RuntimeError as e:
         return _error(tool, str(e))
-    result = {**gap.model_dump(), "coverage": coverage.model_dump()["covered"]}
+    result = {
+        **gap.model_dump(),
+        "coverage": coverage.model_dump()["covered"],
+        "matches": [m.model_dump() for m in matches],
+    }
     logger.info("missing=%d covered=%d", len(result["missing"]), len(result["coverage"]),
                 extra={"step": f"mcp:{tool}"})
     return result

@@ -38,12 +38,21 @@ export type JobAdComparison = {
   missing_required: string[];
   missing_nice_to_have: string[];
   coverage: CoveredSkill[];
+  matches: MatchedSkill[];
 };
 
 export type CoveredSkill = {
   required_skill: string;
   covered_by: string;
   reason: string;
+};
+
+// Which of the user's skills matched a required skill by name
+export type MatchedSkill = {
+  required_skill: string;
+  user_skill: string;
+  method: "exact" | "similar";
+  similarity: number;
 };
 
 export type OccupationGap = {
@@ -54,6 +63,7 @@ export type OccupationGap = {
   have: string[];
   missing: string[];
   optional_missing: string[];
+  matches: MatchedSkill[];
 };
 
 // The gap against the matched occupation, plus everything around it

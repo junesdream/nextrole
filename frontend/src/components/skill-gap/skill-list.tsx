@@ -1,4 +1,4 @@
-import type { CoveredSkill } from "@/lib/api";
+import type { CoveredSkill, MatchedSkill } from "@/lib/api";
 
 const SHOWN = 15;
 
@@ -32,6 +32,30 @@ export function SkillList({ title, skills }: { title: string; skills: string[] }
         </details>
       )}
     </div>
+  );
+}
+
+// Which of your skills matched a skill in "You have" by name
+export function MatchList({ matches }: { matches: MatchedSkill[] }) {
+  if (matches.length === 0) {
+    return null;
+  }
+  return (
+    <details>
+      <summary className="cursor-pointer text-primary">
+        Matched by name ({matches.length})
+      </summary>
+      <ul className="mt-2 space-y-1">
+        {matches.map((item) => (
+          <li key={item.required_skill}>
+            <span className="font-medium">{item.required_skill}</span>: your
+            skill {item.user_skill}
+            {item.method === "similar" &&
+              ` (similar name, ${item.similarity.toFixed(2)})`}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

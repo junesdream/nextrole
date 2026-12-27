@@ -13,6 +13,7 @@ from nextrole.prompts import EXTRACT_JOB_AD_SYSTEM
 from nextrole.tools.esco_mapping import map_to_esco
 from nextrole.tools.skill_coverage import check_skill_coverage
 from nextrole.tools.skill_gap import compute_skill_gap
+from nextrole.tools.skill_match import MatchedSkill, as_names, match_skills, unmatched
 
 # Line before an uploaded job ad in a chat message (ui/file_text.job_ad_message: question first, then the ad)
 JOB_AD_PREFIX = "Job ad (from"
@@ -23,11 +24,6 @@ def is_job_ad_message(text: str) -> bool:
     """True if the user's chat message contains a job ad: an uploaded file ("Job ad (from ...):" line) or long text."""
     text = (text or "").strip()
     return bool(_JOB_AD_LINE_RE.search(text)) or len(text) > config.JOB_AD_MIN_CHARS
-
-
-def clean_user_skills(user_skills: list[str | None]) -> list[str]:
-    """Drop None and empty names (the model sometimes passes None for CV skills without an ESCO match)."""
-    return list(dict.fromkeys(s.strip() for s in user_skills if s and s.strip()))
 
 
 class JobAdSkills(BaseModel):
@@ -62,6 +58,7 @@ class JobAdComparison(BaseModel):
     missing_required: list[str]      # required ad skills the user still needs
     missing_nice_to_have: list[str]  # nice-to-have ad skills the user does not have
     coverage: list[dict]             # required ad skills covered by a user skill (strict check), with reasons
+    matches: list[MatchedSkill] = []  # ad skills matched by an equal or similar name, with the user skill
     ad_skills: list[AdSkill]         # every extracted skill with its ESCO name
 
 
@@ -115,11 +112,14 @@ def _unique_ad_skills(ad_skills: list[AdSkill]) -> list[AdSkill]:
 
 def compare_with_job_ad(
     ad_text: str,
-    user_skills: list[str | None],
+    user_skills: list[str | None] | dict[str, str],
     run_config: RunnableConfig | None = None,
 ) -> JobAdComparison:
-    """Skill gap of the user's ESCO skills against the required and nice-to-have skills of one job ad."""
-    user_skills = clean_user_skills(user_skills)
+    """Skill gap of the user's skills against the required and nice-to-have skills of one job ad.
+
+    user_skills: names, or name -> the user's own skill (esco_mapping.skill_names).
+    """
+    names = as_names(user_skills)
     ad = extract_job_ad_skills(ad_text, run_config)
     ad_skills = map_ad_skills(ad)
     if not ad_skills:
@@ -130,13 +130,12 @@ def compare_with_job_ad(
     required = [s.ad_skill for s in skills if s.required]
     nice_to_have = [s.ad_skill for s in skills if not s.required]
 
-    # 1. Name match: a user skill equals the ad skill or its ESCO name
-    user_keys = {u.lower() for u in user_skills}
-    name_matched = [s.ad_skill for s in skills if {s.ad_skill.lower(), s.name.lower()} & user_keys]
+    # 1. Equal name (ad skill or its ESCO name), then similar name (embeddings, ad skill only)
+    matches = match_skills(names, required + nice_to_have, aliases={s.ad_skill: s.name for s in skills})
     # 2. Strict coverage for the other required skills: direct synonyms / abbreviations only, no related tools
-    open_required = [name for name in required if name not in name_matched]
-    coverage = check_skill_coverage(user_skills, open_required, run_config, strict=True)
-    gap = compute_skill_gap(name_matched + [c.required_skill for c in coverage.covered], required, nice_to_have)
+    coverage = check_skill_coverage(list(names), unmatched(required, matches), run_config, strict=True)
+    have = [m.required_skill for m in matches] + [c.required_skill for c in coverage.covered]
+    gap = compute_skill_gap(have, required, nice_to_have)
 
     original = {s.ad_skill.lower(): s.ad_skill for s in skills}  # compute_skill_gap returns lowercase names
     return JobAdComparison(
@@ -145,5 +144,6 @@ def compare_with_job_ad(
         missing_required=[original[k] for k in gap.missing],
         missing_nice_to_have=[original[k] for k in gap.optional_missing],
         coverage=coverage.model_dump()["covered"],
+        matches=matches,
         ad_skills=ad_skills,
     )

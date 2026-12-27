@@ -111,16 +111,20 @@ def compute_skill_gap(
 ) -> dict:
     """Compare the user's skills with the required and optional skills of an occupation.
 
-    Also counts skills as present that the user's skills clearly cover
-    (e.g. "SQL" covers "use query languages"); see "coverage" for the reasons.
+    Also counts skills as present that have an equal or similar name (see "matches") or that the
+    user's skills clearly cover (e.g. "SQL" covers "use query languages", see "coverage").
 
     Args:
-        user_skills: ESCO skill names of the user (esco_skill from map_to_esco).
+        user_skills: cv_skill AND esco_skill of every match from map_to_esco.
         required_skills: The "required" list from get_occupation_requirements.
         optional_skills: The "optional" list from get_occupation_requirements.
     """
-    coverage, gap = gap_with_coverage(user_skills, required_skills, optional_skills)
-    return {**gap.model_dump(), "coverage": coverage.model_dump()["covered"]}
+    coverage, gap, matches = gap_with_coverage(user_skills, required_skills, optional_skills)
+    return {
+        **gap.model_dump(),
+        "coverage": coverage.model_dump()["covered"],
+        "matches": [m.model_dump() for m in matches],
+    }
 
 
 @tool
@@ -132,12 +136,12 @@ def compare_with_job_ad(ad_text: str, user_skills: list[str | None]) -> dict:
     or the text after a line "Job ad (from <file name>):"), INSTEAD of get_occupation_requirements
     and compute_skill_gap: the gap comes from the ad, not from the target role.
     Extracts the ad's required and nice-to-have skills, maps them to ESCO and computes the gap.
-    Returns title (job title, may be null), have, missing_required, missing_nice_to_have and coverage.
+    Returns title (job title, may be null), have, missing_required, missing_nice_to_have, coverage
+    and matches (which user skill matched which ad skill).
 
     Args:
         ad_text: The job ad text from the user's message, as written (without the CV and target role).
-        user_skills: The esco_skill of EVERY match from map_to_esco. For matched=false it is already the
-            original CV skill name: pass it as it is, never None.
+        user_skills: cv_skill AND esco_skill of EVERY match from map_to_esco, never None.
     """
     return _compare_with_job_ad(ad_text, user_skills).model_dump()
 

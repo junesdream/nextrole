@@ -10,7 +10,12 @@ from pydantic import BaseModel
 from nextrole.monitoring import log_event, logger
 from nextrole.resilience import call_tool, is_tool_error
 from nextrole.tools.cv_skills import ExtractedSkills, extract_skills
-from nextrole.tools.esco_mapping import EscoMapping, map_to_esco, normalized_skills
+from nextrole.tools.esco_mapping import (
+    EscoMapping,
+    map_to_esco,
+    normalized_skills,
+    skill_names,
+)
 from nextrole.tools.job_search import JobSearchResult, search_job_postings
 from nextrole.tools.occupation import (
     OccupationRequirements,
@@ -19,6 +24,7 @@ from nextrole.tools.occupation import (
 )
 from nextrole.tools.skill_coverage import SkillCoverage, check_skill_coverage
 from nextrole.tools.skill_gap import SkillGap, compute_skill_gap
+from nextrole.tools.skill_match import MatchedSkill, match_skills, unmatched
 
 
 class AnalysisResult(BaseModel):
@@ -29,6 +35,8 @@ class AnalysisResult(BaseModel):
     mapping: EscoMapping
     occupation: OccupationRequirements  # incl. votes and match_score
     coverage: SkillCoverage
+    # Equal or similar names, for the matched and the other voted occupations (compare_occupation)
+    matches: list[MatchedSkill] = []
     gap: SkillGap
     jobs: JobSearchResult
     step_durations: dict[str, float]  # step name -> seconds
@@ -65,19 +73,21 @@ def gap_with_coverage(
     optional_skills: list[str] | None = None,
     timer: StepTimer | None = None,
     run_config: RunnableConfig | None = None,
-) -> tuple[SkillCoverage, SkillGap]:
-    """Skill gap where required skills covered by the user's skills (e.g. SQL -> query languages) count as present."""
+) -> tuple[SkillCoverage, SkillGap, list[MatchedSkill]]:
+    """Skill gap where skills with a similar name (e.g. CI -> CI/CD) and required skills covered by
+    the user's skills (e.g. SQL -> query languages) count as present."""
     def step(name: str):
         return timer.step(name) if timer else nullcontext()
 
     with step("check_skill_coverage"):
-        # Required skills only: the optional list can have hundreds of skills
-        coverage = check_skill_coverage(user_skills, required_skills, run_config)
+        matches = match_skills(user_skills, required_skills + (optional_skills or []))
+        # The LLM gets only the required skills without a match: the optional list can have hundreds
+        coverage = check_skill_coverage(user_skills, unmatched(required_skills, matches), run_config)
 
     with step("compute_skill_gap"):
-        extended = user_skills + [c.required_skill for c in coverage.covered]
+        extended = user_skills + [s.required_skill for s in [*matches, *coverage.covered]]
         gap = compute_skill_gap(extended, required_skills, optional_skills)
-    return coverage, gap
+    return coverage, gap, matches
 
 
 ANALYSIS_STEPS = [
@@ -94,12 +104,13 @@ StepStatus = Literal["done", "failed", "not run"]
 def compare_occupation(result: AnalysisResult, occupation: str) -> AnalysisResult:
     """The analysis as if `occupation` had matched: its requirements and the skill gap against them.
 
-    No LLM call: the user skills are the ESCO-mapped CV skills plus the skills the coverage check counted
-    for the matched occupation (coverage is not checked again for the other occupation's skills).
+    No API call: the user skills are the ESCO-mapped CV skills plus the stored name matches and the skills
+    the coverage check counted for the matched occupation (coverage is not checked again).
     Job ads: only the analysis hits of that occupation (the search was for the matched one, so usually none).
     """
     requirements = requirements_for_occupation(occupation, result.target_role, result.occupation.votes)
-    user_skills = normalized_skills(result.mapping) + [c.required_skill for c in result.coverage.covered]
+    counted = [s.required_skill for s in [*result.matches, *result.coverage.covered]]
+    user_skills = normalized_skills(result.mapping) + counted
     gap = compute_skill_gap(user_skills, requirements.required, requirements.optional)
     jobs = result.jobs.model_copy(update={"hits": [h for h in result.jobs.hits if h.esco_label == occupation]})
     return result.model_copy(update={"occupation": requirements, "gap": gap, "jobs": jobs})
@@ -119,6 +130,7 @@ class AnalysisProgress(BaseModel):
     mapping: EscoMapping | None = None
     occupation: OccupationRequirements | None = None
     coverage: SkillCoverage | None = None
+    matches: list[MatchedSkill] = []  # set together with coverage
     gap: SkillGap | None = None
     jobs: JobSearchResult | None = None
     step_durations: dict[str, float] = {}
@@ -154,6 +166,28 @@ _STEP_FIELDS = {
 }
 
 
+def _voted_skills(occupation: OccupationRequirements) -> list[str]:
+    """Skills of the matched and the other voted occupations, so one call can match them all."""
+    skills = occupation.required + occupation.optional
+    for name in occupation.votes:
+        if name == occupation.occupation:
+            continue
+        try:
+            other = requirements_for_occupation(name, occupation.query, occupation.votes)
+        except (ValueError, OSError) as e:
+            log_event("error", step="compare_occupation", error=type(e).__name__)
+            continue
+        skills += other.required + other.optional
+    return list(dict.fromkeys(skills))
+
+
+def _check_skills(p: AnalysisProgress, run_config: RunnableConfig | None) -> tuple[list[MatchedSkill], SkillCoverage]:
+    """Name matches first (embeddings), then the LLM coverage check for the other required skills."""
+    matches = match_skills(skill_names(p.mapping), _voted_skills(p.occupation))
+    open_required = unmatched(p.occupation.required, matches)
+    return matches, check_skill_coverage(normalized_skills(p.mapping), open_required, run_config)
+
+
 def _run_step(step: str, p: AnalysisProgress, cv_text: str, run_config: RunnableConfig | None):
     """One step; its inputs are the results of the earlier steps in p."""
     if step == "extract_skills":
@@ -163,11 +197,10 @@ def _run_step(step: str, p: AnalysisProgress, cv_text: str, run_config: Runnable
     if step == "get_occupation_requirements":
         return get_occupation_requirements(p.target_role)
     if step == "check_skill_coverage":
-        # Required skills only: the optional list can have hundreds of skills
-        return check_skill_coverage(normalized_skills(p.mapping), p.occupation.required, run_config)
+        return _check_skills(p, run_config)
     if step == "compute_skill_gap":
-        extended = normalized_skills(p.mapping) + [c.required_skill for c in p.coverage.covered]
-        return compute_skill_gap(extended, p.occupation.required, p.occupation.optional)
+        counted = [s.required_skill for s in [*p.matches, *p.coverage.covered]]
+        return compute_skill_gap(normalized_skills(p.mapping) + counted, p.occupation.required, p.occupation.optional)
     if step == "search_job_postings":
         # Only ads of the matched occupation, so they fit the requirements above
         return search_job_postings(p.target_role, esco_label=p.occupation.occupation)
@@ -203,6 +236,8 @@ def run_analysis_steps(
             progress.error = StepError(step=step, reason=out["reason"], retryable=out["retryable"])
             return progress
         seconds = perf_counter() - start
+        if step == "check_skill_coverage":
+            progress.matches, out = out
         setattr(progress, _STEP_FIELDS[step], out)
         progress.step_durations[step] = seconds
         logger.info("done in %.1fs", seconds, extra={"step": step})

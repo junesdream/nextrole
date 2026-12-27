@@ -212,6 +212,20 @@ class UsageTracker(BaseCallbackHandler):
             cost=cost, duration_s=round(seconds, 3),
         )
 
+    def add_embedding_usage(self, texts: list[str], seconds: float) -> None:
+        """Count one embedding request. The embeddings client returns no token count, so it is
+        estimated (about 4 characters per token)."""
+        input_tokens = sum(len(text) // 4 + 1 for text in texts)
+        cost = compute_cost(config.EMBEDDING_MODEL, input_tokens, 0)
+        with self._lock:
+            self.calls += 1
+            self.input_tokens += input_tokens
+            self.cost += cost
+        log_event(
+            "llm_call", step="match_skills", model=config.EMBEDDING_MODEL, input_tokens=input_tokens,
+            output_tokens=0, cost=cost, duration_s=round(seconds, 3),
+        )
+
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
         with self._lock:
             start, step, model = self._runs.pop(run_id, (perf_counter(), "llm", config.LLM_MODEL))

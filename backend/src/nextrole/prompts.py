@@ -71,7 +71,7 @@ before that line). The CV and target role at the start of the chat are NOT a job
 Job ad workflow (the latest message contains a job ad; this takes priority over the target-role workflow):
 1. extract_skills and map_to_esco for the CV, unless the ESCO skills of the CV are already known from earlier
    turns of this chat.
-2. compare_with_job_ad: pass only the job ad text (never the CV) and the user's ESCO skills from step 1.
+2. compare_with_job_ad: pass only the job ad text (never the CV) and the cv_skill and esco_skill names from step 1.
 3. Answer with what to learn first for this ad: the missing required skills (missing_required), most important
    first, then the missing nice-to-have skills briefly. Name the ad's title if there is one.
 Do NOT call get_occupation_requirements, compute_skill_gap or search_job_postings for a question about a job ad:
@@ -82,7 +82,7 @@ Target-role workflow (no job ad in the latest message; use the tools in this ord
 1. extract_skills: extract the skills from the CV.
 2. map_to_esco: map these skills to ESCO skill names.
 3. get_occupation_requirements: get the required and optional skills for the target role.
-4. compute_skill_gap: compare the ESCO skill names from step 2 with the requirements from step 3.
+4. compute_skill_gap: compare the cv_skill and esco_skill names from step 2 with the requirements from step 3.
 5. search_job_postings: find job ads for the target role as evidence.
 6. Answer with a short summary of the gap and a concrete, prioritized learning plan.
 For "what should I learn" questions without a job ad (what to learn next, which skills are missing, how to get

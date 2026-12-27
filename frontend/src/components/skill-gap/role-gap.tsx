@@ -2,7 +2,11 @@
 
 import { useState, type ReactNode } from "react";
 
-import { CoveredList, SkillList } from "@/components/skill-gap/skill-list";
+import {
+  CoveredList,
+  MatchList,
+  SkillList,
+} from "@/components/skill-gap/skill-list";
 import { VotesChart } from "@/components/skill-gap/votes-chart";
 import { Button } from "@/components/ui/button";
 import type { OccupationGap, SkillGap } from "@/lib/api";
@@ -82,6 +86,7 @@ export function RoleGap({
       <Metrics gap={gap} />
       <p className="text-xs text-muted-foreground">{gap.match_hits}.</p>
       <SkillList title="You have" skills={gap.have} />
+      <MatchList matches={gap.matches} />
       {renderMissing ? (
         renderMissing(gap)
       ) : (

@@ -108,6 +108,7 @@ class MockedSteps:
             return wrapper
 
         patches = [patch.object(analysis, name, counted(name, fn)) for name, fn in fakes.items()]
+        patches.append(patch.object(analysis, "match_skills", lambda *args: []))  # no embedding calls, not a step
         for p in patches:
             p.start()
         try:

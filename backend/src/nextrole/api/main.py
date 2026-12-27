@@ -8,10 +8,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from nextrole.api import (
+    analytics,
     auth,
     chat,
+    knowledge,
     learning_plan,
     limits,
+    live_updates,
     memory,
     plan_steps,
     profile,
@@ -44,6 +47,9 @@ app.include_router(learning_plan.router)
 app.include_router(plan_steps.router)
 app.include_router(chat.router)
 app.include_router(memory.router)
+app.include_router(knowledge.router)
+app.include_router(live_updates.router)
+app.include_router(analytics.router)
 
 
 @app.get("/health")

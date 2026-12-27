@@ -60,8 +60,8 @@ export default function HelpPage() {
         <h2 className="text-lg font-semibold">How it works</h2>
         <p className="text-muted-foreground">
           These pages need an account; log in or register first. The knowledge
-          base, live updates and analytics pages are only in the Streamlit app
-          for now.
+          base and live updates pages can be read without one (searching and
+          updating need a login), analytics needs a login.
         </p>
         {PAGES.map((page) => (
           <Card key={page.href} size="sm">

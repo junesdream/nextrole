@@ -640,3 +640,18 @@ the step.
 **Alternative:** A help endpoint that serves the texts and limits. Rejected, because the page is static. The limits are therefore written a second time in the page and must be changed with `config.py`.
 
 **Learned:** Deleting while a request is still running can bring data back, so deletion uses the same per-user locks as the requests that write. The locks are per process.
+
+## Step 64: Knowledge base, live updates and analytics in the API and Next.js
+
+**What:**
+- New `nextrole/api/knowledge.py` (`GET /knowledge`, `POST /knowledge/search`), `api/live_updates.py` (`GET /live-updates`, `PUT` and `DELETE /live-updates/schedule`, `POST /live-updates/run`) and `api/analytics.py` (`GET /analytics`). Search, scheduler and aggregation code is the same as in Streamlit.
+- Access as in Streamlit: knowledge base and live update status are open to guests, the schedule can be changed by anyone, analytics needs a login. Without an OpenRouter key the first two answer 503.
+- Pages `/knowledge-base`, `/live-updates`, `/analytics`, linked in the header. The charts are horizontal CSS bars with the colors of the Streamlit page.
+
+**Why:** These were the last pages that existed only in Streamlit.
+
+**Difference to Streamlit:** The search and "Update now" need a login, because the API's rate limit and daily budget are per account (Step 56). Only one manual update runs at a time.
+
+**Alternative:** A separate limit for guests (per IP), so they can search as in Streamlit. Rejected, because every new guest would get a new budget on the server's key. A chart library was not added.
+
+**Learned:** A guest can still turn on the shared schedule, and the worker then spends the server's key. This matches Streamlit, but should be restricted before the API is public. Embedding calls are not counted in the budget (Step 56), so a manual update is limited mainly by the rate limit.

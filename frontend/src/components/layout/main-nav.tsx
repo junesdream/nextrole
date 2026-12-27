@@ -1,0 +1,24 @@
+// Links to the public pages. No hooks, so the server-rendered header can use it.
+import Link from "next/link";
+
+const LINKS = [
+  { href: "/knowledge-base", label: "Knowledge base" },
+  { href: "/live-updates", label: "Live updates" },
+  { href: "/analytics", label: "Analytics" },
+];
+
+export function MainNav() {
+  return (
+    <nav aria-label="Main" className="mx-auto w-full max-w-4xl px-4 pb-2 sm:px-6">
+      <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        {LINKS.map((link) => (
+          <li key={link.href}>
+            <Link href={link.href} className="hover:text-foreground">
+              {link.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

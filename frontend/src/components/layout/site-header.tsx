@@ -3,6 +3,7 @@ import Link from "next/link";
 import { AccountNav } from "@/components/layout/account-nav";
 import { LanguageMenu } from "@/components/layout/language-menu";
 import { Logo } from "@/components/layout/logo";
+import { MainNav } from "@/components/layout/main-nav";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 
 export function SiteHeader() {
@@ -19,6 +20,7 @@ export function SiteHeader() {
           <AccountNav />
         </div>
       </div>
+      <MainNav />
     </header>
   );
 }

@@ -3,7 +3,10 @@
 
 const KEY = "nextrole.ai.key";
 const MODEL = "nextrole.ai.model";
-const OWNER = "nextrole.ai.owner"; // user id the two values belong to
+const OWNER = "nextrole.ai.owner"; // user id the values belong to
+// Developer failure simulator; the server ignores it without NEXTROLE_DEV=1
+const FAILURE = "nextrole.ai.failure";
+const FAILURE_TOOL = "nextrole.ai.failure-tool";
 
 // The same rule as in backend api/ai_choice.py
 const KEY_FORMAT = /^[!-~]{8,200}$/;
@@ -43,6 +46,17 @@ export function createAiStore(storage: () => Storage) {
     write(KEY, "");
     write(MODEL, "");
     write(OWNER, "");
+    write(FAILURE, "");
+    write(FAILURE_TOOL, "");
+  }
+
+  function simulationHeaders(): Record<string, string> {
+    const headers: Record<string, string> = {};
+    const failure = read(FAILURE);
+    const tool = read(FAILURE_TOOL);
+    if (failure) headers["X-NextRole-Failure"] = failure;
+    if (failure && tool) headers["X-NextRole-Failure-Tool"] = tool;
+    return headers;
   }
 
   return {
@@ -51,6 +65,13 @@ export function createAiStore(storage: () => Storage) {
     setApiKey: (value: string) => write(KEY, value.trim()),
     setModel: (value: string) => write(MODEL, value),
     validKey: (value: string) => KEY_FORMAT.test(value),
+    failure: () => read(FAILURE), // "" = no simulated failure
+    failureTool: () => read(FAILURE_TOOL),
+    setFailure(kind: string, tool = "") {
+      write(FAILURE, kind);
+      write(FAILURE_TOOL, tool);
+    },
+    simulationHeaders, // for unpaid requests that can be made to fail; never holds the key
     clear,
     // Call with the logged-in user: values of another user are dropped
     claim(userId: number) {
@@ -60,7 +81,7 @@ export function createAiStore(storage: () => Storage) {
     },
     // For paid requests only
     headers(): Record<string, string> {
-      const headers: Record<string, string> = {};
+      const headers = simulationHeaders();
       const model = read(MODEL);
       const key = read(KEY);
       if (model) headers["X-NextRole-Model"] = model;

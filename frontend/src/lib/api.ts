@@ -131,30 +131,54 @@ export function postJson<T>(
   path: string,
   body: unknown,
   method = "POST",
+  headers: Record<string, string> = {},
 ): Promise<T> {
   return request<T>(path, {
     method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-}
-
-// A request that costs money: with the chosen model and the own API key, if set.
-// Only these requests carry the key.
-export async function postPaid<T>(path: string, body?: unknown): Promise<T> {
-  const headers = aiStore.headers();
-  if (body === undefined) return request<T>(path, { method: "POST", headers });
-  return request<T>(path, {
-    method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
+const usageListeners = new Set<() => void>();
+
+// Called after every paid request, also a failed one: it may have cost something
+export function onUsageChange(listener: () => void) {
+  usageListeners.add(listener);
+  return () => {
+    usageListeners.delete(listener);
+  };
+}
+
+const usageChanged = () => usageListeners.forEach((listener) => listener());
+
+// A request that costs money: with the chosen model and the own API key, if set.
+// Only these requests carry the key.
+export async function postPaid<T>(path: string, body?: unknown): Promise<T> {
+  const headers = aiStore.headers();
+  const init: RequestInit =
+    body === undefined
+      ? { method: "POST", headers }
+      : {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        };
+  return request<T>(path, init).finally(usageChanged);
+}
+
 const LOST = "The connection was lost. Reload the page to see if the request finished.";
 
 // postPaid with live progress: the server sends events while it works, the result comes last
-export async function streamPaid<T>(
+export function streamPaid<T>(
+  path: string,
+  body: unknown,
+  onProgress: (progress: Progress) => void,
+): Promise<T> {
+  return readStream<T>(path, body, onProgress).finally(usageChanged);
+}
+
+async function readStream<T>(
   path: string,
   body: unknown,
   onProgress: (progress: Progress) => void,
@@ -189,8 +213,26 @@ export type Models = {
   default: string;
 };
 
+export type SessionUsage = {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+};
+
+// Only exists with NEXTROLE_DEV=1 on the server (404 otherwise)
+export type Simulator = {
+  kinds: string[];
+  tool_kinds: string[];
+  tools: string[];
+  timeout_s: number;
+  fallback_model: string;
+};
+
 export const api = {
   models: () => request<Models>("/models"),
+  sessionUsage: () => request<SessionUsage>("/usage/session"),
+  simulator: () => request<Simulator>("/simulator"),
   register: (username: string, password: string) =>
     postJson<User>("/auth/register", { username, password }),
   login: (username: string, password: string) =>

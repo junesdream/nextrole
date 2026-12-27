@@ -72,6 +72,20 @@ test("an invalid key is not sent, and the message does not repeat it", () => {
   assert.deepEqual(store.headers(), {});
 });
 
+test("a simulated failure is sent without the key and removed on logout", () => {
+  const storage = memory();
+  const store = createAiStore(() => storage);
+  store.setApiKey(KEY);
+  store.setFailure("timeout", "map_to_esco");
+  const failure = { "X-NextRole-Failure": "timeout", "X-NextRole-Failure-Tool": "map_to_esco" };
+  assert.deepEqual(store.simulationHeaders(), failure);
+  assert.deepEqual(store.headers(), { ...failure, "X-OpenRouter-Key": KEY });
+  store.setFailure("llm_rate_limit");
+  assert.deepEqual(store.simulationHeaders(), { "X-NextRole-Failure": "llm_rate_limit" });
+  store.clear();
+  assert.deepEqual(store.headers(), {});
+});
+
 test("the key is never put into localStorage", () => {
   for (const name of ["ai.ts", "ai-store.ts"]) {
     const source = readFileSync(new URL(`../src/lib/${name}`, import.meta.url), "utf8");

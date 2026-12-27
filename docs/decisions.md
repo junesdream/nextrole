@@ -718,3 +718,16 @@ the step.
 **Alternative:** `EventSource` cannot send a POST body or the key header. A job id with a second GET stream or polling would need stored jobs. WebSockets are two-way, which is not needed.
 
 **Limits:** The answer text still arrives in one piece, as in Streamlit. A proxy that buffers responses would show all steps at the end.
+
+## Step 69: Session usage and failure simulator in the web app
+
+**What:**
+- Under the header: "Usage this session: calls · tokens · cost" (`GET /usage/session`), updated after each paid request. A session is one login. The totals are stored in table `session_usage` and removed with the session.
+- "Developer: simulate failure" under AI settings, with the failures and tools of the Streamlit sidebar. The choice is kept in the tab and sent as `X-NextRole-Failure` and `X-NextRole-Failure-Tool` with paid requests and GitHub issue creation.
+- `api/simulator.py` is an app-wide dependency. Without `NEXTROLE_DEV=1` it ignores the headers and `GET /simulator` answers 404.
+
+**Why:** Both existed in Streamlit only.
+
+**Alternative:** Count usage in the browser. Rejected, because the server knows the tokens of every call, also of failed requests. Storing the simulator choice on the server was rejected: headers need no state and affect only the own request.
+
+**Differences to Streamlit:** No session budget is shown, because the web app's budget is per user and day. A saved learning plan is not created again, so a simulated failure shows only when something has to run.

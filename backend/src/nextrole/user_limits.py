@@ -12,7 +12,7 @@ from uuid import UUID
 
 from langchain_core.outputs import LLMResult
 
-from nextrole import config, users
+from nextrole import config, sessions, users
 from nextrole.limits import WINDOW_SECONDS, check_rate_limit
 from nextrole.monitoring import UsageTracker
 
@@ -97,11 +97,12 @@ def add_usage(user_id: int, cost: float, input_tokens: int, output_tokens: int) 
 
 
 class UserUsageTracker(UsageTracker):
-    """UsageTracker that also saves every LLM call for one user, right after the call."""
+    """UsageTracker that also saves every LLM call for one user (and login), right after the call."""
 
-    def __init__(self, user_id: int) -> None:
+    def __init__(self, user_id: int, session_id: str | None = None) -> None:
         super().__init__()
         self.user_id = user_id
+        self.session_id = session_id
         self._save_lock = threading.Lock()
 
     def _error_detail(self, error: BaseException) -> str:
@@ -119,3 +120,8 @@ class UserUsageTracker(UsageTracker):
                 after["input_tokens"] - before["input_tokens"],
                 after["output_tokens"] - before["output_tokens"],
             )
+            if self.session_id:
+                sessions.add_usage(
+                    self.session_id,
+                    **{key: after[key] - before[key] for key in ("calls", "input_tokens", "output_tokens", "cost")},
+                )

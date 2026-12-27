@@ -1,4 +1,5 @@
 // Types and calls of the learning plan endpoints
+import { aiStore } from "@/lib/ai";
 import {
   API_URL,
   ApiError,
@@ -114,7 +115,12 @@ export const planApi = {
       title,
     }),
   createIssue: (number: number, plan_id: string, title: string, body: string) =>
-    postJson<PlanView>(`${step(number)}/issue`, { plan_id, title, body }),
+    postJson<PlanView>(
+      `${step(number)}/issue`,
+      { plan_id, title, body },
+      "POST",
+      aiStore.simulationHeaders(),
+    ),
 
   // The file is fetched first, so an error shows on the page instead of replacing it
   async download(format: ExportFormat) {

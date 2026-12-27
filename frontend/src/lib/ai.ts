@@ -11,3 +11,9 @@ export const useModel = () =>
 
 export const useApiKey = () =>
   useSyncExternalStore(aiStore.subscribe, aiStore.apiKey, none);
+
+export const useFailure = () =>
+  useSyncExternalStore(aiStore.subscribe, aiStore.failure, none);
+
+export const useFailureTool = () =>
+  useSyncExternalStore(aiStore.subscribe, aiStore.failureTool, none);

@@ -1,4 +1,5 @@
 // Types and calls of the chat endpoints
+import { aiStore } from "@/lib/ai";
 import {
   API_URL,
   ApiError,
@@ -78,7 +79,7 @@ export const chatApi = {
       body: file,
     }),
   createIssue: (id: string, title: string, body: string) =>
-    postJson<ChatView>(`/chat/issues/${id}`, { title, body }),
+    postJson<ChatView>(`/chat/issues/${id}`, { title, body }, "POST", aiStore.simulationHeaders()),
   cancelIssue: (id: string) =>
     request<ChatView>(`/chat/issues/${id}`, { method: "DELETE" }),
 

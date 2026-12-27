@@ -4,6 +4,7 @@ import { SlidersHorizontalIcon } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
+import { FailureSimulator } from "@/components/layout/failure-simulator";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -109,6 +110,8 @@ function Panel() {
           Scheduled live updates always use the server&apos;s key.
         </p>
       </div>
+
+      <FailureSimulator />
 
       {error && (
         <p role="alert" className="text-destructive">

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { SiteFooter } from "@/components/layout/site-footer";
+import { SessionUsage } from "@/components/layout/session-usage";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Providers } from "@/components/providers";
 
@@ -32,6 +33,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <Providers>
           <SiteHeader />
+          <SessionUsage />
           <main className="flex flex-1 flex-col items-center px-4 py-12 sm:px-6">
             {children}
           </main>

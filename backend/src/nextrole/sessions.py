@@ -18,6 +18,14 @@ CREATE TABLE IF NOT EXISTS sessions (
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     expires_at REAL NOT NULL
 );
+-- LLM usage of one login; removed with its session (logout, expiry, user deleted)
+CREATE TABLE IF NOT EXISTS session_usage (
+    session_id TEXT PRIMARY KEY REFERENCES sessions(token_hash) ON DELETE CASCADE,
+    calls INTEGER NOT NULL,
+    input_tokens INTEGER NOT NULL,
+    output_tokens INTEGER NOT NULL,
+    cost REAL NOT NULL
+);
 """
 
 
@@ -78,6 +86,31 @@ def set_target_role(session_id: str, user_id: int, target_role: str) -> None:
             )
         else:
             conn.execute("DELETE FROM session_roles WHERE session_id = ?", (session_id,))
+
+
+def add_usage(session_id: str, calls: int, input_tokens: int, output_tokens: int, cost: float) -> None:
+    """Add to the totals of this login. Nothing happens if it has ended in the meantime."""
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            """INSERT INTO session_usage (session_id, calls, input_tokens, output_tokens, cost)
+               SELECT token_hash, ?, ?, ?, ? FROM sessions WHERE token_hash = ?
+               ON CONFLICT (session_id) DO UPDATE SET
+                   calls = calls + excluded.calls,
+                   input_tokens = input_tokens + excluded.input_tokens,
+                   output_tokens = output_tokens + excluded.output_tokens,
+                   cost = cost + excluded.cost""",
+            (calls, input_tokens, output_tokens, cost, session_id),
+        )
+
+
+def usage(session_id: str) -> dict[str, float]:
+    """calls, input_tokens, output_tokens and cost of this login."""
+    with closing(_connect()) as conn:
+        row = conn.execute(
+            "SELECT calls, input_tokens, output_tokens, cost FROM session_usage WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+    return dict(row) if row else {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost": 0.0}
 
 
 def delete(token: str) -> None:

@@ -57,7 +57,21 @@ async def limit_user(user: CurrentUser, ai: Ai) -> user_limits.UserUsageTracker:
             )
         raise HTTPException(429, message, headers={"Retry-After": str(seconds)})
     update_event_context(request_id=uuid4().hex)
-    return user_limits.UserUsageTracker(user.id)
+    return user_limits.UserUsageTracker(user.id, user.session_id)
+
+
+class SessionUsage(BaseModel):
+    calls: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: float
+
+
+@router.get("/usage/session")
+def session_usage(user: CurrentUser) -> SessionUsage:
+    """LLM calls, tokens and cost since this login; does not count as a request."""
+    totals = sessions.usage(user.session_id)
+    return SessionUsage(cost_usd=totals.pop("cost"), **totals)
 
 
 @router.get("/usage")

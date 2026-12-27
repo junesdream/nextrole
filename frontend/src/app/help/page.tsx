@@ -107,9 +107,17 @@ export default function HelpPage() {
             account.
           </li>
           <li>
+            <strong>Model and API key:</strong> after login, choose the model
+            and, if you like, enter your own OpenRouter key under AI settings
+            (the sliders icon at the top). The key is kept only in this browser
+            tab, sent with requests that use AI, never saved or logged on the
+            server, and removed when you log out. Scheduled live updates always
+            use the server&apos;s key.
+          </li>
+          <li>
             <strong>Limits:</strong> max {REQUESTS_PER_MINUTE} requests per
             minute and a budget of USD {DAILY_BUDGET_USD} per day (resets at
-            00:00 UTC).
+            00:00 UTC), also with your own key.
           </li>
         </ul>
       </section>

@@ -9,10 +9,11 @@ from nextrole.analysis import (
     compare_occupation,
     run_analysis_steps,
 )
+from nextrole.api.ai_choice import REFUSED
 from nextrole.api.limits import CurrentUser
 from nextrole.api.profile import Tracker
 from nextrole.monitoring import log_event
-from nextrole.resilience import call_tool, is_tool_error
+from nextrole.resilience import call_tool, is_refusal, is_tool_error
 from nextrole.tools.cv_skills import ExtractedSkills
 from nextrole.tools.esco_mapping import normalized_skills
 from nextrole.tools.job_ad import JobAdComparison, check_ad_text, compare_with_job_ad
@@ -97,8 +98,8 @@ def skill_gap(body: SkillGapRequest, user: CurrentUser, tracker: Tracker) -> Ski
     progress = run_analysis_steps("", profile.target_role, start, run_config=run_config)
     if progress.error:
         # Retrying does not help if the provider refuses the model or the key
-        if "PermissionDenied" in progress.error.reason:
-            raise HTTPException(502, "The AI provider refused the request. The server's API access must be checked.")
+        if is_refusal(progress.error.reason):
+            raise HTTPException(502, REFUSED)
         raise HTTPException(502, f"The skill gap analysis failed at step {progress.error.step}. Please try again.")
 
     comparison, ad_error = None, None

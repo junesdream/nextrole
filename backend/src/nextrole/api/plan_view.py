@@ -6,10 +6,12 @@ from pydantic import BaseModel
 
 from nextrole import config, profiles
 from nextrole.analysis import AnalysisResult
+from nextrole.api.ai_choice import REFUSED
 from nextrole.api.skill_gap import OccupationGap, _comparisons, _occupation_gap
 from nextrole.integrations import github_issues
 from nextrole.learning_plans import PLAN_STEP, PlanChoice, Record, analysis_for
 from nextrole.monitoring import user_hash
+from nextrole.resilience import is_refusal
 from nextrole.tools.job_search import JobHit
 from nextrole.tools.learning_plan import (
     MAX_FOCUS_SKILLS,
@@ -22,7 +24,6 @@ from nextrole.tools.learning_plan import (
 )
 from nextrole.tools.skill_coverage import CoveredSkill
 
-REFUSED = "The AI provider refused the request. The server's API access must be checked."
 # Full plan in another language: "Translated name (ESCO name)"
 _ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
 
@@ -159,7 +160,7 @@ def _results(user_id: int, record: Record) -> Results:
 
 def _failure(record: Record) -> Failure | None:
     if error := record.progress.error:
-        message = REFUSED if "PermissionDenied" in error.reason else f"The analysis failed at step {error.step}."
+        message = REFUSED if is_refusal(error.reason) else f"The analysis failed at step {error.step}."
         return Failure(message=message, retryable=error.retryable)
     if error := record.plan_error:
         message = REFUSED if error.refused else "The learning plan could not be created."

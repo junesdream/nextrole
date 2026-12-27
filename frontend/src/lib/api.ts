@@ -1,5 +1,6 @@
 // Typed client for the FastAPI backend. The session is an HttpOnly cookie,
 // so every request is sent with credentials: "include".
+import { aiStore } from "@/lib/ai";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -131,7 +132,25 @@ export function postJson<T>(
   });
 }
 
+// A request that costs money: with the chosen model and the own API key, if set.
+// Only these requests carry the key.
+export async function postPaid<T>(path: string, body?: unknown): Promise<T> {
+  const headers = aiStore.headers();
+  if (body === undefined) return request<T>(path, { method: "POST", headers });
+  return request<T>(path, {
+    method: "POST",
+    headers: { ...headers, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export type Models = {
+  models: { id: string; label: string }[];
+  default: string;
+};
+
 export const api = {
+  models: () => request<Models>("/models"),
   register: (username: string, password: string) =>
     postJson<User>("/auth/register", { username, password }),
   login: (username: string, password: string) =>
@@ -149,6 +168,6 @@ export const api = {
       body: file,
     }),
   extractSkills: (cv_text: string) =>
-    postJson<{ skills: string[] }>("/profile/extract", { cv_text }),
-  skillGap: (job_ad: string) => postJson<SkillGap>("/skill-gap", { job_ad }),
+    postPaid<{ skills: string[] }>("/profile/extract", { cv_text }),
+  skillGap: (job_ad: string) => postPaid<SkillGap>("/skill-gap", { job_ad }),
 };

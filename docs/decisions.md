@@ -684,3 +684,21 @@ the step.
 **Alternative:** A shared demo account or guest endpoints. Rejected, because a demo account stores data that every visitor shares, and guest endpoints add public code for data that never changes. Guest mode in Streamlit lets guests run the real analysis; that was not copied, because it costs money and needs a key.
 
 **Learned:** "Public" endpoints need a second look once logged-in users write to shared files.
+
+## Step 67: Model choice and own OpenRouter key in the web app
+
+**What:**
+- "AI settings" in the header (after login): the same models as Streamlit (`GET /models` reads `config.AVAILABLE_MODELS`) and an optional OpenRouter key. Embeddings keep `config.EMBEDDING_MODEL`, but use the same key.
+- The key is kept in `sessionStorage` of the tab (`lib/ai-store.ts`). Logout, an expired session and a login of another user remove it.
+- It is sent only with paid requests, as the header `X-OpenRouter-Key` (model: `X-NextRole-Model`): CV skill extraction, skill gap, learning plan, resource search, chat, knowledge search, manual live update. `api/ai_choice.py` checks both; `limit_user` puts them into the request context. An error never repeats the value.
+- Provider error texts are cleaned with `runtime.redact` before they are logged or stored (tool errors, Context7 proposals, live update history).
+- A learning plan is saved per model, so another model creates a new plan. The finished analysis is reused.
+- Knowledge base and live update status now open without a server key (local reads only), so they work for users who bring their own.
+
+**Why:** Both were available in Streamlit only.
+
+**Alternative:** Store the key encrypted in the account. Rejected, because the server would then hold users' keys. A cookie was rejected too: it would be sent with every request, not only the paid ones.
+
+**Differences to Streamlit:** The rate limit and daily budget also apply with an own key, and are counted per account. Scheduled live updates use the server's key only. Changing the model keeps the finished analysis.
+
+**Learned:** Without a server key, even local reads failed, because opening a Chroma store already built the embedding client. It is now built at the first embedding call.

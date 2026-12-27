@@ -2,7 +2,9 @@
 
 The schedule and history are shared by all users. Their target role can come from a user's profile, so
 without a login the status is shown without roles, digests and error texts, and the schedule cannot be
-changed. A manual run embeds new ads (API cost), so it needs a login and uses the per-user limits.
+changed. A manual run embeds new ads (API cost), so it needs a login and uses the per-user limits;
+it uses the user's own OpenRouter key if one is sent. Scheduled runs (the worker) always use the
+server's key, so a schedule can only be saved if the server has one.
 """
 import threading
 from datetime import datetime
@@ -14,13 +16,13 @@ from pydantic import BaseModel
 
 from nextrole import config, profiles, sessions
 from nextrole.api.auth import get_optional_user
-from nextrole.api.knowledge import require_api_key
-from nextrole.api.limits import CurrentUser, limit_user
+from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.guard import check_user_input
 from nextrole.pipeline import scheduler
 from nextrole.pipeline.scheduler import RunRecord, Schedule
+from nextrole.runtime import has_api_key
 
-router = APIRouter(prefix="/live-updates", tags=["live updates"], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/live-updates", tags=["live updates"])
 
 WORKER_COMMAND = "uv run python -m nextrole.pipeline.scheduler"
 BUSY = "An update is already running. Please wait."
@@ -78,6 +80,8 @@ def get_status(user: Annotated[sessions.SessionUser | None, Depends(get_optional
 
 @router.put("/schedule")
 def save_schedule(body: Schedule, user: CurrentUser) -> LiveStatus:
+    if not has_api_key():  # no user key in this context: the server's key
+        raise HTTPException(503, "No OpenRouter API key is configured on the server.")
     if body.interval_minutes not in config.SCHEDULE_INTERVALS:
         raise HTTPException(400, "Unsupported interval.")
     role = body.target_role.strip()
@@ -109,8 +113,8 @@ def _run(user_id: int) -> RunRecord:
 
 
 @router.post("/run")
-async def run_now(user: CurrentUser) -> RunRecord:
+async def run_now(user: CurrentUser, ai: Ai) -> RunRecord:
     if _run_lock.locked():
         raise HTTPException(409, BUSY)  # does not count for the limits
-    await limit_user(user)
+    await limit_user(user, ai)
     return await run_in_threadpool(_run, user.id)

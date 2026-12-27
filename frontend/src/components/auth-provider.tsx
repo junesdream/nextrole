@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { aiStore } from "@/lib/ai";
 import { api, ApiError, type User } from "@/lib/api";
 import { setGuest } from "@/lib/guest";
 import { languageStore } from "@/lib/language";
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn = useCallback((next: User) => {
     latest.current += 1;
     setGuest(false); // a login ends guest mode
+    aiStore.claim(next.id); // nothing from another user's session
     setUser(next);
     setError("");
   }, []);
@@ -45,6 +47,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const applyUser = useCallback((id: number, me: User) => {
     if (id !== latest.current) return;
     setGuest(false);
+    aiStore.claim(me.id);
     setUser(me);
     setError("");
   }, []);
@@ -52,6 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const applyFailure = useCallback((id: number, e: unknown) => {
     if (id !== latest.current) return;
     if (e instanceof ApiError && e.status === 401) {
+      aiStore.clear(); // logged out, also by an expired session or in another tab
       setUser(null);
       setError("");
     } else {

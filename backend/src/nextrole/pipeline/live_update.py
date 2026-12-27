@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from nextrole import config
 from nextrole.monitoring import log_event, setup_logging
 from nextrole.rag.retriever import get_embeddings, get_store
+from nextrole.runtime import redact
 from nextrole.text_utils import strip_html
 from nextrole.tools.occupation import majority_vote
 
@@ -233,7 +234,7 @@ def run(
             )
             result.new, result.updated, result.unchanged, result.new_ids = len(new), len(updated), len(unchanged), new
     except Exception as e:  # noqa: BLE001 - embedding API, Chroma, unexpected API format: recorded, not raised
-        result.errors.append(f"{type(e).__name__}: {e}")
+        result.errors.append(redact(f"{type(e).__name__}: {e}"))
     result.finished = now_iso()
     if on_progress:
         on_progress(1.0, "Done")

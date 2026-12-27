@@ -1,8 +1,9 @@
 """Per-session settings (model, API key, logged-in user) without importing Streamlit in the core.
 
-The UI calls use_session() at the start of every run. Context variables reach the
-agent's tool threads too (LangChain copies the context), st.session_state does not.
+The UI calls use_session() at the start of every run, the API per paid request. Context variables
+reach the agent's tool threads too (LangChain copies the context), st.session_state does not.
 """
+import re
 from contextvars import ContextVar
 
 from nextrole import config
@@ -29,6 +30,14 @@ def current_model() -> str:
 
 def has_api_key() -> bool:
     return bool(_api_key.get() or config.OPENROUTER_API_KEY)
+
+
+def redact(text: str) -> str:
+    """text without API keys. Use it before an error text is logged, stored or returned."""
+    for key in (_api_key.get(), config.OPENROUTER_API_KEY):
+        if key:
+            text = text.replace(key, "***")
+    return re.sub(r"\bsk-[\w-]+", "sk-***", text)
 
 
 def get_api_key() -> str:

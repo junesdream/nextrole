@@ -25,6 +25,7 @@ from pydantic import BaseModel
 from nextrole import config
 from nextrole.llm import invoke_structured
 from nextrole.prompts import SKILL_TO_LIBRARY_SYSTEM
+from nextrole.runtime import redact
 
 logger = logging.getLogger("nextrole")
 
@@ -176,7 +177,7 @@ def find_resources(
         library_name = skill_to_library(skill, run_config)
     except Exception as e:  # noqa: BLE001 - LLM / API key errors: error status, never a crash
         proposal = ResourceProposal(
-            skill=skill, status="error", error=f"Could not map the skill to a library ({type(e).__name__}): {e}"
+            skill=skill, status="error", error=redact(f"Could not map the skill to a library ({type(e).__name__}): {e}")
         )
     else:
         if library_name is None:

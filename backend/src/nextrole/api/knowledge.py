@@ -1,22 +1,22 @@
 """Knowledge base: what is in Chroma, and a search that shows the RAG steps.
 
-Access as in the Streamlit page (ui/knowledge.py): reading is open to guests and needs an OpenRouter key.
-The search calls the LLM and embeddings, so it needs a login and uses the per-user limits.
+Reading is open to guests: local reads only, so it needs no OpenRouter key.
+The search calls the LLM and embeddings, so it needs a login, a key (the server's or the user's)
+and uses the per-user limits.
 """
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from nextrole import config, user_limits
-from nextrole.api.limits import CurrentUser, limit_user
+from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.guard import check_user_input
 from nextrole.monitoring import log_event
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
 from nextrole.resilience import hide_error_messages
-from nextrole.runtime import has_api_key
 from nextrole.text_utils import shorten_preview
 
 # As in ui/knowledge.py (a Streamlit page cannot be imported without running it)
@@ -32,13 +32,7 @@ AB_COLLECTIONS = {"A: full ads": config.COLLECTION_JOBS_FULL, "B: chunks 1000/20
 SNIPPET_CHARS = 300
 
 
-def require_api_key() -> None:
-    """The Streamlit app blocks these pages without a key (app.py)."""
-    if not has_api_key():
-        raise HTTPException(503, "No OpenRouter API key is configured on the server.")
-
-
-router = APIRouter(prefix="/knowledge", tags=["knowledge base"], dependencies=[Depends(require_api_key)])
+router = APIRouter(prefix="/knowledge", tags=["knowledge base"])
 
 
 class Occupation(BaseModel):
@@ -152,7 +146,7 @@ def _search(body: SearchRequest, tracker: user_limits.UserUsageTracker) -> Searc
 
 
 @router.post("/search")
-async def search(body: SearchRequest, user: CurrentUser) -> SearchResponse:
+async def search(body: SearchRequest, user: CurrentUser, ai: Ai) -> SearchResponse:
     await run_in_threadpool(_check, body)
-    tracker = await limit_user(user)  # rejected input does not count for the limits
+    tracker = await limit_user(user, ai)  # rejected input does not count for the limits
     return await run_in_threadpool(_search, body, tracker)

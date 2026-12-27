@@ -4,6 +4,7 @@ import {
   ApiError,
   errorMessage,
   postJson,
+  postPaid,
   request,
 } from "@/lib/api";
 import type { GitHubIssue } from "@/lib/plan-api";
@@ -63,7 +64,7 @@ export type JobAdFile = { file_name: string; text: string };
 export const chatApi = {
   get: () => request<ChatView>("/chat"),
   send: (message: string, language: string, job_ad: JobAdFile | null) =>
-    postJson<ChatView>("/chat", { message, language, job_ad }),
+    postPaid<ChatView>("/chat", { message, language, job_ad }),
   clear: () => request<void>("/chat", { method: "DELETE" }),
   readPdf: (file: File) =>
     request<{ text: string }>("/chat/pdf", {

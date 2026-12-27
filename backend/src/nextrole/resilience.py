@@ -10,7 +10,6 @@
 Failures, retries and fallbacks are logged as events (types error, retry, fallback).
 """
 import contextvars
-import re
 import threading
 import time
 import traceback
@@ -24,7 +23,7 @@ import openai
 
 from nextrole import config
 from nextrole.monitoring import log_event, logger
-from nextrole.runtime import current_model
+from nextrole.runtime import current_model, redact
 
 SimulationKind = Literal["none", "tool_unavailable", "timeout", "llm_rate_limit"]
 SIMULATION_KINDS: tuple[SimulationKind, ...] = ("none", "tool_unavailable", "timeout", "llm_rate_limit")
@@ -140,11 +139,16 @@ def safe_traceback(error: BaseException) -> str:
         detail = type(current).__name__
         if isinstance(current, openai.APIStatusError):
             body = current.body if isinstance(current.body, dict) else {}
-            message = re.sub(r"sk-[\w-]+", "sk-***", str(body.get("message", "")))[:MAX_REASON_CHARS]
+            message = redact(str(body.get("message", "")))[:MAX_REASON_CHARS]
             detail += f" (HTTP {current.status_code}: {message})"
         parts.append("".join(traceback.format_tb(current.__traceback__)) + detail)
         current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
     return "\ncaused by:\n".join(parts)
+
+
+def is_refusal(reason: str) -> bool:
+    """The provider refused the key or the model (tool error reason); a retry does not help."""
+    return "PermissionDenied" in reason or "AuthenticationError" in reason
 
 
 def tool_error(tool: str, reason: str, retryable: bool) -> dict:
@@ -182,7 +186,7 @@ def call_tool[T](name: str, fn: Callable[..., T], *args: Any, timeout_s: float |
     elif "error" in outcome:
         error = outcome["error"]
         kind = type(error).__name__
-        reason = f"{kind}: {error}"[:MAX_REASON_CHARS]
+        reason = redact(f"{kind}: {error}")[:MAX_REASON_CHARS]  # before the cut, so no part of a key stays
         retryable = not isinstance(error, NOT_RETRYABLE_TOOL_ERRORS)
     else:
         return outcome["value"]

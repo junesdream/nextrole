@@ -119,4 +119,8 @@ def test_only_one_run_at_a_time():
 
 def test_no_api_key(monkeypatch):
     monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
-    assert TestClient(app).get("/live-updates").status_code == 503
+    client = login()
+    assert client.get("/live-updates").status_code == 200
+    assert client.post("/live-updates/run").status_code == 503
+    # The scheduled runs would have no key
+    assert client.put("/live-updates/schedule", json=SCHEDULE).status_code == 503

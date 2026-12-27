@@ -4,6 +4,7 @@ import {
   ApiError,
   errorMessage,
   postJson,
+  postPaid,
   request,
   type CoveredSkill,
   type JobSource,
@@ -91,9 +92,9 @@ const step = (number: number) => `/learning-plan/steps/${number}`;
 
 export const planApi = {
   get: () => request<PlanView | null>("/learning-plan"),
-  create: (body: PlanRequest) => postJson<PlanView>("/learning-plan", body),
+  create: (body: PlanRequest) => postPaid<PlanView>("/learning-plan", body),
   searchResources: (number: number, plan_id: string) =>
-    postJson<Proposal>(`${step(number)}/resources/search`, { plan_id }),
+    postPaid<Proposal>(`${step(number)}/resources/search`, { plan_id }),
   snippet: (number: number, plan_id: string, library_id: string) =>
     request<{ snippet: string | null; error: string | null }>(
       `${step(number)}/resources/snippet?${new URLSearchParams({ plan_id, library_id })}`,

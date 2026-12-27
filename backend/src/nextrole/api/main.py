@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from nextrole.api import (
+    ai_choice,
     analytics,
     auth,
     chat,
@@ -40,6 +41,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(auth.router)
+app.include_router(ai_choice.router)
 app.include_router(limits.router)
 app.include_router(profile.router)
 app.include_router(skill_gap.router)

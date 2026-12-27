@@ -2,6 +2,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
+import openai
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
@@ -14,7 +15,8 @@ from nextrole import (
     user_limits,
     users,
 )
-from nextrole.api.limits import CurrentUser, limit_user
+from nextrole.api.ai_choice import REFUSED
+from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.api.profile import pdf_body_text
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
@@ -120,15 +122,17 @@ def _send(
     except Exception as e:  # noqa: BLE001 - logged without message content, generic answer
         logger.error("chat failed:\n%s", safe_traceback(e), extra={"step": "chat"})
         log_event("error", step="chat", error=type(e).__name__)
+        if isinstance(e.__cause__, (openai.AuthenticationError, openai.PermissionDeniedError)):
+            raise HTTPException(502, REFUSED) from None
         raise HTTPException(502, "Sorry, the answer could not be created. Please try again.") from None
     finally:
         lock.release()
 
 
 @router.post("")
-async def send_message(body: ChatRequest, user: CurrentUser) -> ChatView:
+async def send_message(body: ChatRequest, user: CurrentUser, ai: Ai) -> ChatView:
     question, language = await run_in_threadpool(_prepare, user.id, user.target_role, body)
-    tracker = await limit_user(user)  # rejected input does not count for the limits
+    tracker = await limit_user(user, ai)  # rejected input does not count for the limits
     return await run_in_threadpool(_send, user.id, user.target_role, question, language, tracker)
 
 

@@ -123,6 +123,8 @@ def test_failed_search_is_502_without_details(monkeypatch):
     assert response.status_code == 502 and "secret detail" not in response.text
 
 
-def test_no_api_key(monkeypatch):
+def test_no_api_key(monkeypatch, calls):
     monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
-    assert TestClient(app).get("/knowledge").status_code == 503
+    assert TestClient(app).get("/knowledge").status_code == 200  # local reads only
+    assert search(login()).status_code == 503
+    assert calls == []

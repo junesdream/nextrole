@@ -21,7 +21,7 @@ from nextrole.integrations.context7 import ResourceProposal
 from nextrole.integrations.github_issues import GitHubIssue
 from nextrole.monitoring import log_event
 from nextrole.profiles import Profile
-from nextrole.resilience import call_tool, is_tool_error
+from nextrole.resilience import call_tool, is_refusal, is_tool_error
 from nextrole.tools.cv_skills import ExtractedSkills
 from nextrole.tools.learning_plan import LearningPlan, create_learning_plan
 
@@ -32,15 +32,18 @@ _user_locks: dict[int, threading.Lock] = {}
 
 
 class PlanChoice(BaseModel):
-    """Which plan: language, occupation (None = the matched one) and focus skills (empty = full plan)."""
+    """Which plan: language, occupation (None = the matched one), focus skills (empty = full plan) and model."""
 
     language: str  # name, e.g. "Deutsch"
     occupation: str | None = None
     focus: list[str] = []
+    model: str | None = None  # None = the default model
 
     @property
     def key(self) -> str:
-        return json.dumps([self.language, self.occupation, self.focus], ensure_ascii=False)
+        # The default model is left out, so plans saved before the model choice keep their key
+        model = [self.model] if self.model else []
+        return json.dumps([self.language, self.occupation, self.focus, *model], ensure_ascii=False)
 
 
 class PlanError(BaseModel):
@@ -134,7 +137,7 @@ def generate(record: Record, choice: PlanChoice, run_config: RunnableConfig | No
         )
         if is_tool_error(plan):
             record.plan_error = PlanError(
-                retryable=plan["retryable"], refused="PermissionDenied" in plan["reason"], choice=choice
+                retryable=plan["retryable"], refused=is_refusal(plan["reason"]), choice=choice
             )
             return
         record.plans[choice.key] = plan

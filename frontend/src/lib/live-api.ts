@@ -1,5 +1,5 @@
 // Live update endpoints. Status and schedule are public, a run needs a login.
-import { postJson, request } from "@/lib/api";
+import { postJson, postPaid, request } from "@/lib/api";
 
 export type Schedule = {
   enabled: boolean;
@@ -50,7 +50,7 @@ export const liveApi = {
     postJson<LiveStatus>("/live-updates/schedule", schedule, "PUT"),
   cancelSchedule: () =>
     request<LiveStatus>("/live-updates/schedule", { method: "DELETE" }),
-  run: () => request<RunRecord>("/live-updates/run", { method: "POST" }),
+  run: () => postPaid<RunRecord>("/live-updates/run"),
 };
 
 // "2026-12-27 14:05" in the browser's time zone

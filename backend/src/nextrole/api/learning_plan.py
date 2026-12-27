@@ -7,7 +7,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from nextrole import config, learning_plans, profiles, user_limits
-from nextrole.api.limits import CurrentUser, limit_user
+from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.api.plan_view import PlanView, build_view
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.learning_plans import PLAN_STEP, PlanChoice, Record, analysis_for
@@ -31,8 +31,9 @@ def server_error(step: str, error: Exception) -> HTTPException:
     return HTTPException(500, "Something went wrong on the server. Please try again.")
 
 
-def _prepare(user_id: int, session_role: str, body: PlanRequest) -> tuple[Record, PlanChoice]:
+def _prepare(user_id: int, session_role: str, body: PlanRequest, model: str | None) -> tuple[Record, PlanChoice]:
     """All input checks, before the limits and any LLM call."""
+    model = None if model == config.LLM_MODEL else model
     language = config.SUPPORTED_LANGUAGES.get(body.language)
     if language is None:
         raise HTTPException(400, "Unsupported language.")
@@ -44,7 +45,8 @@ def _prepare(user_id: int, session_role: str, body: PlanRequest) -> tuple[Record
     current = record is not None and record.matches(profile)
     focus = list(focus_key(body.focus))
     if not focus:
-        return (record if current else learning_plans.new_record(profile)), PlanChoice(language=language)
+        choice = PlanChoice(language=language, model=model)
+        return (record if current else learning_plans.new_record(profile)), choice
 
     if not current or not record.progress.complete:
         raise HTTPException(409, "Your profile changed. Create the full plan first.")
@@ -59,14 +61,15 @@ def _prepare(user_id: int, session_role: str, body: PlanRequest) -> tuple[Record
         raise server_error("compare_occupation", e) from None
     if not set(focus) <= set(made_for.gap.missing):
         raise HTTPException(400, "Select only skills from the missing list.")
-    return record, PlanChoice(language=language, occupation=occupation, focus=focus)
+    return record, PlanChoice(language=language, occupation=occupation, focus=focus, model=model)
 
 
 def _build(
-    user_id: int, session_role: str, body: PlanRequest, tracker: user_limits.UserUsageTracker | None
+    user_id: int, session_role: str, body: PlanRequest, model: str | None,
+    tracker: user_limits.UserUsageTracker | None,
 ) -> PlanView:
     with learning_plans.user_lock(user_id):
-        record, choice = _prepare(user_id, session_role, body)  # again: it may have changed while waiting
+        record, choice = _prepare(user_id, session_role, body, model)  # again: it may have changed while waiting
         if tracker is None and learning_plans.needs_llm(record, choice):
             raise HTTPException(409, "The plan changed in the meantime. Please try again.")
         update_event_context(language=choice.language)
@@ -93,11 +96,11 @@ def get_plan(user: CurrentUser) -> PlanView | None:
 
 
 @router.post("")
-async def create_plan(body: PlanRequest, user: CurrentUser) -> PlanView:
+async def create_plan(body: PlanRequest, user: CurrentUser, ai: Ai) -> PlanView:
     """Create (or retry, focus, reset) the plan. Only a request that needs the LLM counts for the limits."""
-    record, choice = await run_in_threadpool(_prepare, user.id, user.target_role, body)
-    tracker = await limit_user(user) if learning_plans.needs_llm(record, choice) else None
-    return await run_in_threadpool(_build, user.id, user.target_role, body, tracker)
+    record, choice = await run_in_threadpool(_prepare, user.id, user.target_role, body, ai.model)
+    tracker = await limit_user(user, ai) if learning_plans.needs_llm(record, choice) else None
+    return await run_in_threadpool(_build, user.id, user.target_role, body, ai.model, tracker)
 
 
 @router.get("/export/{fmt}")

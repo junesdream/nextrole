@@ -1,5 +1,5 @@
 // Knowledge base endpoints. Reading is public, the search needs a login.
-import { postJson, request } from "@/lib/api";
+import { postPaid, request } from "@/lib/api";
 
 export type Overview = {
   counts: Record<string, number>; // collection -> documents
@@ -43,5 +43,5 @@ export type SearchResult = {
 export const knowledgeApi = {
   overview: () => request<Overview>("/knowledge"),
   search: (body: SearchRequest) =>
-    postJson<SearchResult>("/knowledge/search", body),
+    postPaid<SearchResult>("/knowledge/search", body),
 };

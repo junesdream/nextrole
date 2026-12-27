@@ -2,6 +2,7 @@
 import openai
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
+from langchain_core.embeddings import Embeddings
 from langchain_openai import OpenAIEmbeddings
 
 from nextrole import config
@@ -19,10 +20,20 @@ def get_embeddings() -> OpenAIEmbeddings:
     )
 
 
+class _SessionEmbeddings(Embeddings):
+    """get_embeddings() at the first embedding call, so local reads of a store need no API key."""
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return get_embeddings().embed_documents(texts)
+
+    def embed_query(self, text: str) -> list[float]:
+        return get_embeddings().embed_query(text)
+
+
 def get_store(collection_name: str) -> Chroma:
     return Chroma(
         collection_name=collection_name,
-        embedding_function=get_embeddings(),
+        embedding_function=_SessionEmbeddings(),
         persist_directory=str(config.CHROMA_DIR),
     )
 

@@ -8,14 +8,19 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from nextrole import config, sessions, user_limits
+from nextrole.api.ai_choice import AiChoice, ai_choice
 from nextrole.api.auth import get_current_user
 from nextrole.monitoring import log_event, update_event_context
 from nextrole.runtime import has_api_key, use_session
 
 router = APIRouter(tags=["usage"])
-NO_API_KEY = "This action needs a paid AI service, and no OpenRouter API key is configured on the server."
+NO_API_KEY = (
+    "This action needs a paid AI service, and no OpenRouter API key is configured on the server. "
+    "Add your own key under AI settings."
+)
 
 CurrentUser = Annotated[sessions.SessionUser, Depends(get_current_user)]
+Ai = Annotated[AiChoice, Depends(ai_choice)]
 
 
 class Usage(BaseModel):
@@ -24,13 +29,15 @@ class Usage(BaseModel):
     remaining_usd: float
 
 
-async def limit_user(user: CurrentUser) -> user_limits.UserUsageTracker:
+async def limit_user(user: CurrentUser, ai: Ai) -> user_limits.UserUsageTracker:
     """Dependency for LLM endpoints: 401 without login, 503 without API key, 429 if a limit is reached.
 
+    Sets model and key of this request for all following LLM and embedding calls. The limits
+    also apply with the user's own key.
     Returns the tracker of the user; pass it as a callback to every LLM call.
     async, because context variables set in a sync dependency do not reach the endpoint.
     """
-    use_session(None, None, user.id)  # events get the user hash
+    use_session(ai.model, ai.api_key, user.id)  # events get the user hash
     if not has_api_key():
         raise HTTPException(503, NO_API_KEY)  # does not count as a request
     blocked = await run_in_threadpool(user_limits.check_and_record_request, user.id)

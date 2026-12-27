@@ -6,6 +6,7 @@ import { useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { aiStore } from "@/lib/ai";
 import { api } from "@/lib/api";
 import { setGuest, useGuest } from "@/lib/guest";
 
@@ -17,6 +18,7 @@ export function AccountNav() {
 
   async function handleLogout() {
     setError("");
+    aiStore.clear(); // first, so the key is gone even if the logout request fails
     try {
       await api.logout();
       // Re-check the session so the header and pages see the logout

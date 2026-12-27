@@ -1,5 +1,7 @@
 """Skill gap of the logged-in user: saved skills against the target role and, optionally, one job ad."""
-from fastapi import APIRouter, HTTPException
+from functools import partial
+
+from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 
 from nextrole import config, profiles
@@ -12,6 +14,7 @@ from nextrole.analysis import (
 from nextrole.api.ai_choice import REFUSED
 from nextrole.api.limits import CurrentUser
 from nextrole.api.profile import Tracker
+from nextrole.api.progress import Emit, step, stream, wants_stream
 from nextrole.monitoring import log_event
 from nextrole.resilience import call_tool, is_refusal, is_tool_error
 from nextrole.tools.cv_skills import ExtractedSkills
@@ -80,7 +83,7 @@ def _comparisons(result: AnalysisResult) -> list[OccupationGap]:
 
 
 @router.post("/skill-gap")
-def skill_gap(body: SkillGapRequest, user: CurrentUser, tracker: Tracker) -> SkillGapResponse:
+def skill_gap(body: SkillGapRequest, request: Request, user: CurrentUser, tracker: Tracker) -> SkillGapResponse:
     profile = profiles.get_profile(user.id, user.target_role)
     if not profile.target_role or not profile.skills:
         raise HTTPException(400, "Add a target role and skills on your profile first.")
@@ -92,11 +95,23 @@ def skill_gap(body: SkillGapRequest, user: CurrentUser, tracker: Tracker) -> Ski
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 
+    work = partial(_analyze, profile, ad_text, tracker)
+    return stream(work) if wants_stream(request) else work(None)
+
+
+def _analyze(profile: profiles.Profile, ad_text: str, tracker: Tracker, emit: Emit | None) -> SkillGapResponse:
+    """The LLM part, after all checks."""
     run_config = {"callbacks": [tracker]}
     # The Streamlit pipeline; the saved (user-edited) skills replace the CV extraction step
     start = AnalysisProgress(target_role=profile.target_role, extracted=ExtractedSkills(skills=profile.skills))
-    progress = run_analysis_steps("", profile.target_role, start, run_config=run_config)
+    progress = run_analysis_steps(
+        "", profile.target_role, start,
+        on_step=lambda name: step(emit, name, "running"),
+        on_step_done=lambda name, seconds: step(emit, name, "done", seconds),
+        run_config=run_config,
+    )
     if progress.error:
+        step(emit, progress.error.step, "failed")
         # Retrying does not help if the provider refuses the model or the key
         if is_refusal(progress.error.reason):
             raise HTTPException(502, REFUSED)
@@ -104,9 +119,11 @@ def skill_gap(body: SkillGapRequest, user: CurrentUser, tracker: Tracker) -> Ski
 
     comparison, ad_error = None, None
     if ad_text:
+        step(emit, "compare_with_job_ad", "running")
         out = call_tool(
             "compare_with_job_ad", compare_with_job_ad, ad_text, normalized_skills(progress.mapping), run_config
         )
+        step(emit, "compare_with_job_ad", "failed" if is_tool_error(out) else "done")
         if not is_tool_error(out):
             comparison = out
         elif out["retryable"]:

@@ -79,7 +79,7 @@ test("the key is never put into localStorage", () => {
   }
 });
 
-test("every paid endpoint is called with postPaid", () => {
+test("every paid endpoint is called with postPaid or streamPaid", () => {
   const folder = new URL("../src/lib/", import.meta.url);
   const source = readdirSync(folder)
     .filter((name) => name.endsWith("api.ts"))
@@ -95,6 +95,6 @@ test("every paid endpoint is called with postPaid", () => {
     '"/live-updates/run"',
   ];
   for (const path of paid) {
-    assert.match(source, new RegExp(`postPaid(<[^(]*>)?\\(\\s*${path}`), path);
+    assert.match(source, new RegExp(`(postPaid|streamPaid)(<[^(]*>)?\\(\\s*${path}`), path);
   }
 });

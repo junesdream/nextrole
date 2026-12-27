@@ -4,10 +4,11 @@ ui/chat.py cannot be imported without running the page, so the profile prefix, s
 issue context are written here for the API.
 """
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from nextrole import config, learning_plans, profiles, users
-from nextrole.agent import run_chat
+from nextrole.agent import run_chat, run_chat_stream
 from nextrole.chat_history import (
     AnswerUsage,
     IssueProposal,
@@ -146,6 +147,29 @@ def _model_label(model_id: str) -> str:
     return next((label for label, mid in config.AVAILABLE_MODELS.items() if mid == model_id), model_id)
 
 
+OnTool = Callable[[str, str, str], None]  # (call id, tool name, "running" | "done" | "failed")
+
+
+def _run_live(on_tool: OnTool, messages: list[dict], language: str, **options: Any) -> dict:
+    """The result of run_chat, built from the stream; reports the start and end of each tool call."""
+    calls: dict[str, dict] = {}
+    text, fallback_models = "", []
+    for event in run_chat_stream(messages, language, **options):
+        if event["type"] == "tool_start":
+            calls[event["id"]] = {"name": event["name"], "args": event["args"], "result": None}
+            on_tool(event["id"], event["name"], "running")
+        elif event["type"] == "tool_result":
+            result = event["result"]
+            calls[event["id"]]["result"] = result
+            failed = is_tool_error(result) or is_error_text(result)
+            on_tool(event["id"], event["name"], "failed" if failed else "done")
+        elif event["type"] == "answer":
+            text = event["text"]
+        elif event["type"] == "fallback":
+            fallback_models = event["models"]
+    return {"answer": text, "tool_calls": list(calls.values()), "fallback_models": fallback_models}
+
+
 def answer(
     user_id: int,
     history: list[Message],
@@ -153,19 +177,26 @@ def answer(
     language: str,
     profile: profiles.Profile,
     tracker: UsageTracker,
+    on_tool: OnTool | None = None,
 ) -> Message:
-    """Run the agent. tracker must be new: its totals are the usage of this answer."""
+    """Run the agent. tracker must be new: its totals are the usage of this answer.
+
+    on_tool: live progress of the tool calls.
+    """
     # Read every turn, so a preference saved in the last answer applies now
     preferences = users.get_memories(user_id)
     context = issue_context(user_id, profile.target_role)
-    turn = run_chat(
-        agent_messages(history, question, profile),
-        language,
-        run_config={"callbacks": [tracker]},
-        preferences=preferences,
-        issue_context=context,
-        job_ad=is_job_ad_message(question),
-    )
+    messages = agent_messages(history, question, profile)
+    options = {
+        "run_config": {"callbacks": [tracker]},
+        "preferences": preferences,
+        "issue_context": context,
+        "job_ad": is_job_ad_message(question),
+    }
+    if on_tool:
+        turn = _run_live(on_tool, messages, language, **options)
+    else:
+        turn = run_chat(messages, language, **options)
     calls = turn["tool_calls"]
     totals = tracker.totals()
     return Message(

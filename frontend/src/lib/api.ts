@@ -1,6 +1,8 @@
 // Typed client for the FastAPI backend. The session is an HttpOnly cookie,
 // so every request is sent with credentials: "include".
 import { aiStore } from "@/lib/ai";
+import { applyEvent, NO_PROGRESS, type Progress } from "@/lib/progress";
+import { readEvents } from "@/lib/sse";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
@@ -103,7 +105,7 @@ export async function errorMessage(response: Response): Promise<string> {
   );
 }
 
-export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+async function send(path: string, init: RequestInit): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -116,6 +118,11 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!response.ok) {
     throw new ApiError(response.status, await errorMessage(response));
   }
+  return response;
+}
+
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await send(path, init);
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
@@ -144,6 +151,39 @@ export async function postPaid<T>(path: string, body?: unknown): Promise<T> {
   });
 }
 
+const LOST = "The connection was lost. Reload the page to see if the request finished.";
+
+// postPaid with live progress: the server sends events while it works, the result comes last
+export async function streamPaid<T>(
+  path: string,
+  body: unknown,
+  onProgress: (progress: Progress) => void,
+): Promise<T> {
+  const headers: Record<string, string> = { ...aiStore.headers(), Accept: "text/event-stream" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await send(path, {
+    method: "POST",
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let progress = NO_PROGRESS;
+  try {
+    for await (const { event, data } of readEvents(response.body!)) {
+      if (event === "result") return data as T;
+      if (event === "error") {
+        const { status, detail } = data as { status: number; detail: string };
+        throw new ApiError(status, detail);
+      }
+      progress = applyEvent(progress, event, data);
+      onProgress(progress);
+    }
+  } catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(0, LOST);
+  }
+  throw new ApiError(0, LOST); // the stream ended without a result
+}
+
 export type Models = {
   models: { id: string; label: string }[];
   default: string;
@@ -169,5 +209,6 @@ export const api = {
     }),
   extractSkills: (cv_text: string) =>
     postPaid<{ skills: string[] }>("/profile/extract", { cv_text }),
-  skillGap: (job_ad: string) => postPaid<SkillGap>("/skill-gap", { job_ad }),
+  skillGap: (job_ad: string, onProgress: (progress: Progress) => void) =>
+    streamPaid<SkillGap>("/skill-gap", { job_ad }, onProgress),
 };

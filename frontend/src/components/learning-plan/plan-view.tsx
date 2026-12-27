@@ -5,10 +5,12 @@ import Link from "next/link";
 import { PlanResults } from "@/components/learning-plan/plan-results";
 import { RunSteps } from "@/components/learning-plan/run-steps";
 import { useLearningPlan } from "@/components/learning-plan/use-learning-plan";
+import { LiveProgress } from "@/components/progress/live-progress";
 import { Button } from "@/components/ui/button";
+import { analysisLabel, analysisLine } from "@/lib/progress";
 
 export function LearningPlanView() {
-  const { profile, view, setView, busy, error, stale, create } =
+  const { profile, view, setView, busy, progress, error, stale, create } =
     useLearningPlan();
   const hasProfile = !!profile?.target_role && profile.skills.length > 0;
   const failure = view?.error;
@@ -44,9 +46,9 @@ export function LearningPlanView() {
           {busy ? "Working…" : "Analyze my profile"}
         </Button>
       )}
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        {busy && "This can take up to a minute."}
-      </p>
+      {busy && (
+        <LiveProgress progress={progress} label={analysisLabel(progress)} line={analysisLine} />
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

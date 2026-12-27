@@ -1,14 +1,16 @@
 """Learning plan of the logged-in user: show, create or focus it, and export it."""
 from datetime import date
+from functools import partial
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from nextrole import config, learning_plans, profiles, user_limits
 from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.api.plan_view import PlanView, build_view
+from nextrole.api.progress import Emit, step, stream, wants_stream
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.learning_plans import PLAN_STEP, PlanChoice, Record, analysis_for
 from nextrole.monitoring import log_event, logger, update_event_context
@@ -67,6 +69,7 @@ def _prepare(user_id: int, session_role: str, body: PlanRequest, model: str | No
 def _build(
     user_id: int, session_role: str, body: PlanRequest, model: str | None,
     tracker: user_limits.UserUsageTracker | None,
+    emit: Emit | None = None,
 ) -> PlanView:
     with learning_plans.user_lock(user_id):
         record, choice = _prepare(user_id, session_role, body, model)  # again: it may have changed while waiting
@@ -76,7 +79,8 @@ def _build(
         if record.progress.error or record.plan_error:
             log_event("retry", step=PLAN_STEP, trigger="user")
         try:
-            learning_plans.generate(record, choice, {"callbacks": [tracker]} if tracker else None)
+            run_config = {"callbacks": [tracker]} if tracker else None
+            learning_plans.generate(record, choice, run_config, on_step=partial(step, emit))
             learning_plans.save(user_id, record)
             return build_view(user_id, record, session_role)
         except Exception as e:  # noqa: BLE001 - logged without personal data, generic answer
@@ -96,11 +100,14 @@ def get_plan(user: CurrentUser) -> PlanView | None:
 
 
 @router.post("")
-async def create_plan(body: PlanRequest, user: CurrentUser, ai: Ai) -> PlanView:
+async def create_plan(body: PlanRequest, request: Request, user: CurrentUser, ai: Ai) -> PlanView:
     """Create (or retry, focus, reset) the plan. Only a request that needs the LLM counts for the limits."""
     record, choice = await run_in_threadpool(_prepare, user.id, user.target_role, body, ai.model)
     tracker = await limit_user(user, ai) if learning_plans.needs_llm(record, choice) else None
-    return await run_in_threadpool(_build, user.id, user.target_role, body, ai.model, tracker)
+    args = (user.id, user.target_role, body, ai.model, tracker)
+    if wants_stream(request):
+        return stream(lambda emit: _build(*args, emit))
+    return await run_in_threadpool(_build, *args)
 
 
 @router.get("/export/{fmt}")

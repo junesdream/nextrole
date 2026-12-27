@@ -162,6 +162,26 @@ def test_failed_analysis_is_502_without_details(monkeypatch):
     assert response.status_code == 502 and "secret detail" not in response.text
 
 
+def test_live_progress(post_live):
+    _, events = post_live(login(), "/skill-gap", json={"job_ad": "We need Python and Go"})
+    done = [data["name"] for event, data in events if event == "step" and data["state"] == "done"]
+    assert done == [*analysis.ANALYSIS_STEPS[1:], "compare_with_job_ad"]  # skills are saved already
+    assert events[0] == ("step", {"id": "map_to_esco", "name": "map_to_esco", "state": "running",
+                                  "seconds": None, "saved": False})
+    assert events[-1][0] == "result" and events[-1][1]["missing"] == ["docker"]
+
+
+def test_live_failed_step_is_masked(monkeypatch, post_live):
+    def broken(role):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(analysis, "get_occupation_requirements", broken)
+    response, events = post_live(login(), "/skill-gap", json={})
+    assert "secret detail" not in response.text
+    assert events[-2][1]["name"] == "get_occupation_requirements" and events[-2][1]["state"] == "failed"
+    assert events[-1][0] == "error" and events[-1][1]["status"] == 502
+
+
 def test_rate_limit():
     client = login()
     for _ in range(config.RATE_LIMIT_PER_MINUTE):

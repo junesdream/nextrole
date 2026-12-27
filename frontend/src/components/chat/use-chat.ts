@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth-provider";
 import { ApiError } from "@/lib/api";
 import { chatApi, type ChatView, type JobAdFile } from "@/lib/chat-api";
 import { LANGUAGES, setLanguage, useLanguage } from "@/lib/language";
+import { NO_PROGRESS } from "@/lib/progress";
 
 export function useChat() {
   const { refresh } = useAuth();
@@ -14,6 +15,8 @@ export function useChat() {
   // The question that is being answered
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Tool calls of the pending question
+  const [progress, setProgress] = useState(NO_PROGRESS);
   const [error, setError] = useState("");
   // Raised when the page is left, so late answers are dropped
   const visit = useRef(0);
@@ -69,8 +72,11 @@ export function useChat() {
   function send(message: string, jobAd: JobAdFile | null = null) {
     const started = visit.current;
     setPending(jobAd ? `${message}\n\nJob ad: ${jobAd.file_name}`.trim() : message);
+    setProgress(NO_PROGRESS);
     return run(async () => {
-      const next = await chatApi.send(message, language, jobAd);
+      const next = await chatApi.send(message, language, jobAd, (live) => {
+        if (started === visit.current) setProgress(live);
+      });
       if (started !== visit.current) return;
       setChat(next);
       // "Remember that I prefer German" also switches the language menu
@@ -88,5 +94,5 @@ export function useChat() {
 
   const download = (format: "json" | "md") => run(() => chatApi.download(format));
 
-  return { chat, setChat, pending, busy, error, send, clear, download };
+  return { chat, setChat, pending, progress, busy, error, send, clear, download };
 }

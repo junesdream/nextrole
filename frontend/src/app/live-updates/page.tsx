@@ -5,6 +5,7 @@ import Link from "next/link";
 import { RunCounts, RunHistory } from "@/components/live-updates/run-history";
 import { ScheduleForm } from "@/components/live-updates/schedule-form";
 import { useLiveUpdates } from "@/components/live-updates/use-live-updates";
+import { LiveProgress } from "@/components/progress/live-progress";
 import { Button } from "@/components/ui/button";
 import { formatTime, type LiveStatus } from "@/lib/live-api";
 
@@ -40,7 +41,7 @@ function Worker({ status }: { status: LiveStatus }) {
 // Public: without a login the status has no roles or digests, and nothing can be changed
 export default function LiveUpdatesPage() {
   const {
-    loggedIn, status, profileRole, record, busy, error, notice,
+    loggedIn, status, profileRole, record, busy, progress, error, notice,
     updateNow, saveSchedule, cancelSchedule,
   } = useLiveUpdates();
 
@@ -86,6 +87,9 @@ export default function LiveUpdatesPage() {
                 </Link>{" "}
                 to start an update. It counts toward your limits.
               </p>
+            )}
+            {progress && (
+              <LiveProgress progress={progress} label={progress.text || "Starting..."} />
             )}
             {record && <RunCounts record={record} />}
           </section>

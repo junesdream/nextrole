@@ -10,13 +10,14 @@ import threading
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from nextrole import config, profiles, sessions
 from nextrole.api.auth import get_optional_user
 from nextrole.api.limits import Ai, CurrentUser, limit_user
+from nextrole.api.progress import Emit, stream, wants_stream
 from nextrole.guard import check_user_input
 from nextrole.pipeline import scheduler
 from nextrole.pipeline.scheduler import RunRecord, Schedule
@@ -100,21 +101,24 @@ def cancel_schedule(user: CurrentUser) -> LiveStatus:
     return _status()
 
 
-def _run(user_id: int) -> RunRecord:
+def _run(user_id: int, emit: Emit | None = None) -> RunRecord:
     if not _run_lock.acquire(blocking=False):
         raise HTTPException(409, BUSY)
     try:
         schedule = scheduler.load_schedule()
         # Digest for the scheduled role, else the profile's target role
         role = schedule.target_role or profiles.get_profile(user_id).target_role
-        return scheduler.run_job(schedule.model_copy(update={"target_role": role}), "manual")
+        on_progress = (lambda fraction, text: emit("progress", {"fraction": fraction, "text": text})) if emit else None
+        return scheduler.run_job(schedule.model_copy(update={"target_role": role}), "manual", on_progress=on_progress)
     finally:
         _run_lock.release()
 
 
 @router.post("/run")
-async def run_now(user: CurrentUser, ai: Ai) -> RunRecord:
+async def run_now(request: Request, user: CurrentUser, ai: Ai) -> RunRecord:
     if _run_lock.locked():
         raise HTTPException(409, BUSY)  # does not count for the limits
     await limit_user(user, ai)
+    if wants_stream(request):
+        return stream(lambda emit: _run(user.id, emit))
     return await run_in_threadpool(_run, user.id)

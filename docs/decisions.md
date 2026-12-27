@@ -702,3 +702,19 @@ the step.
 **Differences to Streamlit:** The rate limit and daily budget also apply with an own key, and are counted per account. Scheduled live updates use the server's key only. Changing the model keeps the finished analysis.
 
 **Learned:** Without a server key, even local reads failed, because opening a Chroma store already built the embedding client. It is now built at the first embedding call.
+
+## Step 68: Live progress in the web app
+
+**What:**
+- Chat, skill gap, learning plan and "Update now" show their steps while they run, as Streamlit does with `st.status` and `st.progress`.
+- The same POST endpoints send Server-Sent Events (`api/progress.py`) if the request has `Accept: text/event-stream`, else the JSON result as before. Events: `step`, `progress`, then `result` or `error`.
+- Login, input checks, rate limit and budget run before the stream starts, so they stay HTTP errors. A later error is an `error` event with the same status and masked text.
+- Events carry only step names, states and durations (live updates: the progress text), no tool arguments, results or error reasons.
+- The work runs in its own thread with a copy of the request's context (model, own key, user). It finishes if the browser leaves, so the answer is saved and the cost counted.
+- The browser reads the stream with `fetch` (`lib/sse.ts`), with no new dependency.
+
+**Why:** A request can take up to a minute, and "Thinking…" did not say whether anything happened.
+
+**Alternative:** `EventSource` cannot send a POST body or the key header. A job id with a second GET stream or polling would need stored jobs. WebSockets are two-way, which is not needed.
+
+**Limits:** The answer text still arrives in one piece, as in Streamlit. A proxy that buffers responses would show all steps at the end.

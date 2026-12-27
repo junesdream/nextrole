@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
 import { api, ApiError, type Profile, type SkillGap } from "@/lib/api";
+import { NO_PROGRESS } from "@/lib/progress";
 
 export function useSkillGap() {
   const { refresh } = useAuth();
@@ -11,6 +12,7 @@ export function useSkillGap() {
   const [jobAd, setJobAd] = useState("");
   const [result, setResult] = useState<SkillGap | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(NO_PROGRESS);
   const [error, setError] = useState("");
   // Raised when the page is left, so late answers are dropped
   const visit = useRef(0);
@@ -50,8 +52,11 @@ export function useSkillGap() {
     setBusy(true);
     setError("");
     setResult(null);
+    setProgress(NO_PROGRESS);
     try {
-      const next = await api.skillGap(jobAd);
+      const next = await api.skillGap(jobAd, (live) => {
+        if (started === visit.current) setProgress(live);
+      });
       if (started === visit.current) setResult(next);
     } catch (e) {
       if (started === visit.current) fail(e);
@@ -60,5 +65,5 @@ export function useSkillGap() {
     }
   }
 
-  return { profile, jobAd, setJobAd, result, busy, error, analyze };
+  return { profile, jobAd, setJobAd, result, busy, progress, error, analyze };
 }

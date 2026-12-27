@@ -166,6 +166,31 @@ def test_failed_plan_can_be_retried(monkeypatch):
     assert cost(client) == call_cost(2)  # the finished analysis steps were kept
 
 
+def test_live_progress_with_failure_and_retry(monkeypatch, post_live):
+    def broken(*args):
+        raise RuntimeError("secret detail")
+
+    def states(events):
+        return [(d["name"], d["state"], d["saved"]) for e, d in events if e == "step" and d["state"] != "running"]
+
+    monkeypatch.setattr(learning_plan, "invoke_structured", broken)
+    client = login()
+    response, events = post_live(client, "/learning-plan", json={})
+    assert "secret detail" not in response.text
+    assert states(events)[-1] == ("create_learning_plan", "failed", False)
+    assert events[-1][0] == "result" and events[-1][1]["error"]["retryable"]
+
+    monkeypatch.setattr(learning_plan, "invoke_structured", fake_plan)
+    _, events = post_live(client, "/learning-plan", json={})
+    *analysis_steps, plan_step = states(events)
+    assert analysis_steps and all(state == "done" and saved for _, state, saved in analysis_steps)
+    assert plan_step == ("create_learning_plan", "done", False)
+    assert events[-1][1]["result"]["steps"]
+
+    _, events = post_live(client, "/learning-plan", json={"focus": ["linux"]})
+    assert [name for name, _, _ in states(events)] == ["create_learning_plan"]
+
+
 @pytest.mark.parametrize("fmt, expected", [("csv", b"docker"), ("json", b"Web developers"), ("pdf", b"%PDF")])
 def test_export(fmt, expected):
     client = login()

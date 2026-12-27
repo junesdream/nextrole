@@ -6,10 +6,12 @@ import {
   postJson,
   postPaid,
   request,
+  streamPaid,
   type CoveredSkill,
   type JobSource,
   type OccupationGap,
 } from "@/lib/api";
+import type { Progress } from "@/lib/progress";
 
 export type GitHubIssue = {
   number: number;
@@ -92,7 +94,8 @@ const step = (number: number) => `/learning-plan/steps/${number}`;
 
 export const planApi = {
   get: () => request<PlanView | null>("/learning-plan"),
-  create: (body: PlanRequest) => postPaid<PlanView>("/learning-plan", body),
+  create: (body: PlanRequest, onProgress: (progress: Progress) => void) =>
+    streamPaid<PlanView>("/learning-plan", body, onProgress),
   searchResources: (number: number, plan_id: string) =>
     postPaid<Proposal>(`${step(number)}/resources/search`, { plan_id }),
   snippet: (number: number, plan_id: string, library_id: string) =>

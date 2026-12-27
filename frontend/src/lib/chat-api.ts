@@ -4,10 +4,11 @@ import {
   ApiError,
   errorMessage,
   postJson,
-  postPaid,
   request,
+  streamPaid,
 } from "@/lib/api";
 import type { GitHubIssue } from "@/lib/plan-api";
+import type { Progress } from "@/lib/progress";
 
 export type ToolCall = {
   name: string;
@@ -63,8 +64,12 @@ export type JobAdFile = { file_name: string; text: string };
 
 export const chatApi = {
   get: () => request<ChatView>("/chat"),
-  send: (message: string, language: string, job_ad: JobAdFile | null) =>
-    postPaid<ChatView>("/chat", { message, language, job_ad }),
+  send: (
+    message: string,
+    language: string,
+    job_ad: JobAdFile | null,
+    onProgress: (progress: Progress) => void,
+  ) => streamPaid<ChatView>("/chat", { message, language, job_ad }, onProgress),
   clear: () => request<void>("/chat", { method: "DELETE" }),
   readPdf: (file: File) =>
     request<{ text: string }>("/chat/pdf", {

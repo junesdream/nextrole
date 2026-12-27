@@ -5,6 +5,7 @@ import { useAuth } from "@/components/auth-provider";
 import { api, ApiError, type Profile } from "@/lib/api";
 import { useLanguage } from "@/lib/language";
 import { planApi, type PlanView } from "@/lib/plan-api";
+import { NO_PROGRESS } from "@/lib/progress";
 
 export function useLearningPlan() {
   const { refresh } = useAuth();
@@ -13,6 +14,7 @@ export function useLearningPlan() {
   const [profile, setProfile] = useState<Profile>();
   const [view, setView] = useState<PlanView | null>(null);
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(NO_PROGRESS);
   const [error, setError] = useState("");
   // Raised when the page is left, so late answers are dropped
   const visit = useRef(0);
@@ -53,8 +55,11 @@ export function useLearningPlan() {
     const started = visit.current;
     setBusy(true);
     setError("");
+    setProgress(NO_PROGRESS);
     try {
-      const next = await planApi.create({ language, focus, occupation });
+      const next = await planApi.create({ language, focus, occupation }, (live) => {
+        if (started === visit.current) setProgress(live);
+      });
       if (started === visit.current) setView(next);
     } catch (e) {
       if (started === visit.current) fail(e);
@@ -68,5 +73,5 @@ export function useLearningPlan() {
     !!view &&
     (view.profile_changed || (!!view.result && view.language !== language));
 
-  return { profile, view, setView, busy, error, stale, create };
+  return { profile, view, setView, busy, progress, error, stale, create };
 }

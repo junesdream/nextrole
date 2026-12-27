@@ -3,15 +3,17 @@
 import Link from "next/link";
 import { useId } from "react";
 
+import { LiveProgress } from "@/components/progress/live-progress";
 import { Results } from "@/components/skill-gap/results";
 import { useSkillGap } from "@/components/skill-gap/use-skill-gap";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { analysisLabel, analysisLine } from "@/lib/progress";
 
 const MAX_AD_CHARS = 10000; // checked by the API (config.MAX_AD_CHARS)
 
 export function SkillGapView() {
-  const { profile, jobAd, setJobAd, result, busy, error, analyze } =
+  const { profile, jobAd, setJobAd, result, busy, progress, error, analyze } =
     useSkillGap();
   const id = useId();
   const hasProfile = !!profile?.target_role && profile.skills.length > 0;
@@ -65,9 +67,9 @@ export function SkillGapView() {
           </Button>
         </div>
       )}
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        {busy && "This can take up to a minute."}
-      </p>
+      {busy && (
+        <LiveProgress progress={progress} label={analysisLabel(progress)} line={analysisLine} />
+      )}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

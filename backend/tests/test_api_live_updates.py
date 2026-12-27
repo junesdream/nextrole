@@ -117,6 +117,25 @@ def test_only_one_run_at_a_time():
     assert client.post("/live-updates/run").status_code == 200
 
 
+def test_live_progress(monkeypatch, post_live):
+    def run(on_progress=None):
+        on_progress(0.5, "Saving 2 IT ads...")
+        return RunResult(started=now_iso(), finished=now_iso(), fetched=3, it_jobs=2, new=2)
+
+    monkeypatch.setattr(scheduler.live_update, "run", run)
+    _, events = post_live(login(), "/live-updates/run")
+    assert events[0] == ("progress", {"fraction": 0.5, "text": "Saving 2 IT ads..."})
+    assert events[-1][0] == "result" and events[-1][1]["new"] == 2
+    assert not live_updates._run_lock.locked()
+
+
+def test_live_run_needs_login_and_is_one_at_a_time(post_live):
+    assert post_live(TestClient(app), "/live-updates/run")[0].status_code == 401
+    client = login()
+    with live_updates._run_lock:
+        assert post_live(client, "/live-updates/run")[0].status_code == 409
+
+
 def test_no_api_key(monkeypatch):
     monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
     client = login()

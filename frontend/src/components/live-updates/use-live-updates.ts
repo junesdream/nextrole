@@ -9,6 +9,7 @@ import {
   type RunRecord,
   type Schedule,
 } from "@/lib/live-api";
+import { NO_PROGRESS, type Progress } from "@/lib/progress";
 
 export function useLiveUpdates() {
   const { user, refresh } = useAuth();
@@ -18,6 +19,8 @@ export function useLiveUpdates() {
   const [profileRole, setProfileRole] = useState("");
   const [record, setRecord] = useState<RunRecord | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set only while "Update now" runs
+  const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   // Raised when the page is left, so late answers are dropped
@@ -56,6 +59,7 @@ export function useLiveUpdates() {
       setProfileRole("");
       setRecord(null);
       setBusy(false);
+      setProgress(null);
       setError("");
       setNotice("");
     };
@@ -79,13 +83,22 @@ export function useLiveUpdates() {
 
   const updateNow = () =>
     run(async () => {
-      setRecord(null);
-      const next = await liveApi.run();
-      const loaded = await liveApi.status();
-      return () => {
-        setRecord(next);
-        setStatus(loaded);
+      const started = visit.current;
+      const show = (live: Progress | null) => {
+        if (started === visit.current) setProgress(live);
       };
+      setRecord(null);
+      show(NO_PROGRESS);
+      try {
+        const next = await liveApi.run(show);
+        const loaded = await liveApi.status();
+        return () => {
+          setRecord(next);
+          setStatus(loaded);
+        };
+      } finally {
+        show(null);
+      }
     });
 
   const saveSchedule = (schedule: Schedule) =>
@@ -114,6 +127,7 @@ export function useLiveUpdates() {
     profileRole,
     record,
     busy,
+    progress,
     error,
     notice,
     updateNow,

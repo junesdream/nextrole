@@ -10,6 +10,7 @@ from nextrole.api import auth
 from nextrole.api.main import app
 from nextrole.evaluation.failure_check import FakeChatModel
 from nextrole.monitoring import logger
+from nextrole.runtime import get_api_key
 from nextrole.tools.esco_mapping import EscoMapping
 
 PASSWORD = "correct horse 42"
@@ -96,6 +97,62 @@ def test_tool_calls_are_shown_without_the_cv(monkeypatch):
     [call] = answer["tool_calls"]
     assert call["name"] == "map_to_esco" and call["display"] == "json"
     assert call["summary"] == "→ 0 of 0 skills mapped to ESCO"
+
+
+def test_live_progress_of_tool_calls(monkeypatch, post_live):
+    monkeypatch.setattr(agent, "_map_to_esco", lambda skills: EscoMapping(matches=[]))
+    script(monkeypatch, tool_call("map_to_esco", {"skills": ["Python"]}), reply("Done."))
+    client = login()
+    response, events = post_live(client, "/chat", json={"message": "Map my skills"})
+    assert [(event, data.get("state")) for event, data in events] == [
+        ("step", "running"), ("step", "done"), ("result", None),
+    ]
+    assert events[0][1]["name"] == "map_to_esco" and events[0][1]["id"] == "call_1"
+    assert "my secret CV" not in response.text
+    answer = events[-1][1]["messages"][-1]
+    assert answer["content"] == "Done." and answer["tool_calls"][0]["name"] == "map_to_esco"
+    assert answer["usage"]["output_tokens"] == 2 * OUTPUT_TOKENS
+    assert client.get("/chat").json()["messages"] == events[-1][1]["messages"]
+    assert cost(client) > 0
+
+
+def test_live_error_is_masked(monkeypatch, post_live):
+    def broken(*args, **kwargs):
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(agent, "build_agent", broken)
+    client = login()
+    response, events = post_live(client, "/chat", json={"message": "hi"})
+    [(event, data)] = events
+    assert event == "error" and data["status"] == 502 and "secret" not in response.text
+    assert client.get("/chat").json()["messages"] == []
+    assert not chat_history.user_lock(users.login("alice", PASSWORD).id).locked()
+
+
+def test_live_request_is_checked_before_the_stream(monkeypatch, post_live):
+    assert post_live(TestClient(app), "/chat", json={"message": "hi"})[0].status_code == 401
+    client = login()
+    assert post_live(client, "/chat", json={"message": "   "})[0].status_code == 400
+    script(monkeypatch, *[reply("ok") for _ in range(config.RATE_LIMIT_PER_MINUTE)])
+    for _ in range(config.RATE_LIMIT_PER_MINUTE):
+        assert post_live(client, "/chat", json={"message": "hi"})[1][-1][0] == "result"
+    response, events = post_live(client, "/chat", json={"message": "hi"})
+    assert response.status_code == 429 and events == [] and "Retry-After" in response.headers
+
+
+def test_live_request_uses_the_own_key_without_repeating_it(monkeypatch, post_live):
+    monkeypatch.setattr(config, "OPENROUTER_API_KEY", None)
+    seen = []
+
+    def broken(*args, **kwargs):
+        seen.append(get_api_key())  # in the thread of the stream
+        raise RuntimeError(f"bad key {seen[0]}")
+
+    monkeypatch.setattr(agent, "build_agent", broken)
+    headers = {"X-OpenRouter-Key": "sk-or-own-key-123"}
+    response, events = post_live(login(), "/chat", json={"message": "hi"}, headers=headers)
+    assert seen == ["sk-or-own-key-123"]
+    assert events[-1][0] == "error" and "sk-or-own-key-123" not in response.text
 
 
 def test_users_see_only_their_own_chat(monkeypatch):

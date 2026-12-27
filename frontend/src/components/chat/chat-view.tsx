@@ -5,11 +5,13 @@ import Link from "next/link";
 import { Composer } from "@/components/chat/composer";
 import { AssistantMessage, UserMessage } from "@/components/chat/message";
 import { useChat } from "@/components/chat/use-chat";
+import { LiveProgress } from "@/components/progress/live-progress";
 import { Button } from "@/components/ui/button";
 import { EXAMPLE_QUESTIONS } from "@/lib/examples";
+import { chatLabel, chatLine } from "@/lib/progress";
 
 export function ChatPageView() {
-  const { chat, setChat, pending, busy, error, send, clear, download } = useChat();
+  const { chat, setChat, pending, progress, busy, error, send, clear, download } = useChat();
   const messages = chat?.messages ?? [];
 
   return (
@@ -69,9 +71,9 @@ export function ChatPageView() {
         {pending !== null && <UserMessage content={pending} />}
       </div>
 
-      <p aria-live="polite" className="text-muted-foreground">
-        {pending !== null && "Thinking… This can take up to a minute."}
-      </p>
+      {pending !== null && (
+        <LiveProgress progress={progress} label={chatLabel(progress)} line={chatLine} />
+      )}
       {error && (
         <p role="alert" className="text-destructive">
           {error}

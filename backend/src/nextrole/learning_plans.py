@@ -5,7 +5,9 @@ so a retry starts at the failed step), the created plans, Context7 proposals and
 """
 import json
 import threading
+from collections.abc import Callable
 from contextlib import closing
+from time import perf_counter
 
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ValidationError
@@ -117,28 +119,49 @@ def analysis_for(analysis: AnalysisResult, occupation: str | None) -> AnalysisRe
     return compare_occupation(analysis, occupation)
 
 
-def generate(record: Record, choice: PlanChoice, run_config: RunnableConfig | None) -> None:
+def generate(
+    record: Record,
+    choice: PlanChoice,
+    run_config: RunnableConfig | None,
+    on_step: Callable[..., None] | None = None,
+) -> None:
     """Run the missing analysis steps, then create the plan of choice (or take the saved one).
 
     A failed step leaves the record with the error; a plan that was shown before stays.
+    on_step(name, state, seconds=None, saved=False): live progress; state is "running", "done" or "failed".
     """
+    report = on_step or (lambda *args, **kwargs: None)
     record.plan_error = None
+    # A focus plan is made from the finished analysis: only the plan step is shown, as in Streamlit
+    if not choice.focus:
+        for name, seconds in record.progress.step_durations.items():
+            report(name, "done", seconds, saved=True)
     if not record.progress.complete:
         record.progress = run_analysis_steps(
-            "", record.progress.target_role, record.progress, run_config=run_config
+            "", record.progress.target_role, record.progress,
+            on_step=lambda name: report(name, "running"),
+            on_step_done=lambda name, seconds: report(name, "done", seconds),
+            run_config=run_config,
         )
         if record.progress.error:
+            report(record.progress.error.step, "failed")
             return
-    if choice.key not in record.plans:
+    if choice.key in record.plans:
+        report(PLAN_STEP, "done", saved=True)
+    else:
         analysis = analysis_for(record.progress.result(), choice.occupation)
+        report(PLAN_STEP, "running")
+        start = perf_counter()
         plan = call_tool(
             PLAN_STEP, create_learning_plan, analysis, choice.language,
             run_config=run_config, focus_skills=tuple(choice.focus),
         )
         if is_tool_error(plan):
+            report(PLAN_STEP, "failed")
             record.plan_error = PlanError(
                 retryable=plan["retryable"], refused=is_refusal(plan["reason"]), choice=choice
             )
             return
+        report(PLAN_STEP, "done", perf_counter() - start)
         record.plans[choice.key] = plan
     record.current = choice

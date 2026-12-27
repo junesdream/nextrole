@@ -18,6 +18,7 @@ from nextrole import (
 from nextrole.api.ai_choice import REFUSED
 from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.api.profile import pdf_body_text
+from nextrole.api.progress import Emit, step, stream, wants_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.guard import check_user_input
 from nextrole.integrations import github_issues
@@ -100,7 +101,8 @@ def _prepare(user_id: int, session_role: str, body: ChatRequest) -> tuple[str, s
 
 
 def _send(
-    user_id: int, session_role: str, question: str, language: str, tracker: user_limits.UserUsageTracker
+    user_id: int, session_role: str, question: str, language: str, tracker: user_limits.UserUsageTracker,
+    emit: Emit | None = None,
 ) -> ChatView:
     lock = chat_history.user_lock(user_id)
     if not lock.acquire(blocking=False):
@@ -115,6 +117,7 @@ def _send(
             language,
             profiles.get_profile(user_id, session_role),
             tracker,
+            on_tool=(lambda call_id, name, state: step(emit, name, state, step_id=call_id)) if emit else None,
         )
         # Stored only together with the answer: after an error the user sends the message again
         chat_history.append(user_id, [chat_history.Message(role="user", content=question), reply])
@@ -130,10 +133,13 @@ def _send(
 
 
 @router.post("")
-async def send_message(body: ChatRequest, user: CurrentUser, ai: Ai) -> ChatView:
+async def send_message(body: ChatRequest, request: Request, user: CurrentUser, ai: Ai) -> ChatView:
     question, language = await run_in_threadpool(_prepare, user.id, user.target_role, body)
     tracker = await limit_user(user, ai)  # rejected input does not count for the limits
-    return await run_in_threadpool(_send, user.id, user.target_role, question, language, tracker)
+    args = (user.id, user.target_role, question, language, tracker)
+    if wants_stream(request):
+        return stream(lambda emit: _send(*args, emit))
+    return await run_in_threadpool(_send, *args)
 
 
 @router.delete("", status_code=204)

@@ -6,13 +6,7 @@ import { Composer } from "@/components/chat/composer";
 import { AssistantMessage, UserMessage } from "@/components/chat/message";
 import { useChat } from "@/components/chat/use-chat";
 import { Button } from "@/components/ui/button";
-
-// As EXAMPLE_QUESTIONS in the Streamlit app
-const EXAMPLES = [
-  "What am I missing for my target role?",
-  "Which 3 skills should I learn first?",
-  "Show me job ads that fit my profile.",
-];
+import { EXAMPLE_QUESTIONS } from "@/lib/examples";
 
 export function ChatPageView() {
   const { chat, setChat, pending, busy, error, send, clear, download } = useChat();
@@ -88,7 +82,7 @@ export function ChatPageView() {
         <div className="space-y-2">
           <p className="font-medium">Try one of these:</p>
           <div className="flex flex-wrap gap-2">
-            {EXAMPLES.map((example) => (
+            {EXAMPLE_QUESTIONS.map((example) => (
               <Button key={example} variant="outline" disabled={busy} onClick={() => send(example)}>
                 {example}
               </Button>

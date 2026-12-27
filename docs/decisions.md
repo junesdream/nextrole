@@ -625,3 +625,18 @@ the step.
 **Differences to Streamlit:** The history stays after logout until it is cleared. A failed message is not stored; it stays in the input field. Without a stored CV the agent gets the saved skill list. There is no model choice, own API key or failure simulator.
 
 **Learned:** Data that only lived in the browser session needs a new privacy check once it is stored on the server.
+
+## Step 63: Help and My memory in the API and Next.js
+
+**What:**
+- New `nextrole/api/memory.py`: `GET /memory`, `PUT /memory/{key}`, `DELETE /memory/{id}` and `DELETE /memory`. It calls the same functions in `users.py` as the Streamlit page. The user comes from the session only; an item of another user answers 404, like an unknown one.
+- "Delete all my data" answers 409 while a chat answer or learning plan of this user is being created.
+- Page `/memory`: list, add or edit, delete one item (with a confirm step), delete all (with a checkbox).
+- Page `/help`: public and static. The texts are adjusted where the web app differs (daily budget, saved chat and plan, no model or API key choice). Knowledge base, live updates and analytics are named as Streamlit only.
+- Links: "Help" in the footer, "My memory" on the start page after login.
+
+**Why:** Both pages are needed without Streamlit, and users must be able to delete the data the web app stores about them.
+
+**Alternative:** A help endpoint that serves the texts and limits. Rejected, because the page is static. The limits are therefore written a second time in the page and must be changed with `config.py`.
+
+**Learned:** Deleting while a request is still running can bring data back, so deletion uses the same per-user locks as the requests that write. The locks are per process.

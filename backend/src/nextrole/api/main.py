@@ -12,6 +12,7 @@ from nextrole.api import (
     chat,
     learning_plan,
     limits,
+    memory,
     plan_steps,
     profile,
     skill_gap,
@@ -42,6 +43,7 @@ app.include_router(skill_gap.router)
 app.include_router(learning_plan.router)
 app.include_router(plan_steps.router)
 app.include_router(chat.router)
+app.include_router(memory.router)
 
 
 @app.get("/health")

@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function SiteFooter() {
   return (
     <footer className="border-t">
@@ -9,6 +11,12 @@ export function SiteFooter() {
             RainbowDev
           </span>
         </span>
+        <Link
+          href="/help"
+          className="underline underline-offset-4 hover:text-foreground"
+        >
+          Help
+        </Link>
         <a
           href="https://github.com/junesdream/nextrole"
           className="underline underline-offset-4 hover:text-foreground"

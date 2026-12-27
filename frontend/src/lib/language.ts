@@ -2,15 +2,9 @@
 // of AI answers. The UI text stays English.
 import { useSyncExternalStore } from "react";
 
-export const LANGUAGES = [
-  { code: "en", label: "English" },
-  { code: "de", label: "Deutsch" },
-  { code: "es", label: "Español" },
-  { code: "it", label: "Italiano" },
-  { code: "fr", label: "Français" },
-] as const;
+import { LANGUAGES, type Language } from "@/lib/languages";
 
-export type Language = (typeof LANGUAGES)[number]["code"];
+export { LANGUAGES, type Language };
 
 const KEY = "nextrole.language";
 const CHANGE_EVENT = "nextrole:language";

@@ -52,6 +52,12 @@ export function Dashboard({ user }: { user: User }) {
           Ask the career coach about your profile or a job ad.
         </p>
       </Link>
+      <Link href="/memory" className="soft-card block rounded-xl bg-card p-4">
+        <p className="font-medium">My memory</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          See, edit and delete what NextRole remembers about you.
+        </p>
+      </Link>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

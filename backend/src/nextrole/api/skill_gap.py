@@ -80,7 +80,7 @@ def _comparisons(result: AnalysisResult) -> list[OccupationGap]:
 
 @router.post("/skill-gap")
 def skill_gap(body: SkillGapRequest, user: CurrentUser, tracker: Tracker) -> SkillGapResponse:
-    profile = profiles.get_profile(user.id)
+    profile = profiles.get_profile(user.id, user.target_role)
     if not profile.target_role or not profile.skills:
         raise HTTPException(400, "Add a target role and skills on your profile first.")
     ad_text = body.job_ad.strip()

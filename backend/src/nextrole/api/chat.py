@@ -55,8 +55,8 @@ class JobAdText(BaseModel):
     text: str
 
 
-def _view(user_id: int) -> ChatView:
-    profile = profiles.get_profile(user_id)
+def _view(user_id: int, session_role: str) -> ChatView:
+    profile = profiles.get_profile(user_id, session_role)
     messages = chat_history.load(user_id)
     saved_language = None
     if messages and "language" in messages[-1].saved_preferences:
@@ -72,15 +72,15 @@ def _view(user_id: int) -> ChatView:
 
 @router.get("")
 def get_chat(user: CurrentUser) -> ChatView:
-    return _view(user.id)
+    return _view(user.id, user.target_role)
 
 
-def _prepare(user_id: int, body: ChatRequest) -> tuple[str, str]:
+def _prepare(user_id: int, session_role: str, body: ChatRequest) -> tuple[str, str]:
     """All input checks, before the limits and any LLM call. Returns (question, language name)."""
     language = config.SUPPORTED_LANGUAGES.get(body.language)
     if language is None:
         raise HTTPException(400, "Unsupported language.")
-    if not chat_turn.is_ready(profiles.get_profile(user_id)):
+    if not chat_turn.is_ready(profiles.get_profile(user_id, session_role)):
         raise HTTPException(400, "Save your profile (target role and CV or skills) first.")
     question = body.message
     if body.job_ad:
@@ -97,7 +97,9 @@ def _prepare(user_id: int, body: ChatRequest) -> tuple[str, str]:
     return question, language
 
 
-def _send(user_id: int, question: str, language: str, tracker: user_limits.UserUsageTracker) -> ChatView:
+def _send(
+    user_id: int, session_role: str, question: str, language: str, tracker: user_limits.UserUsageTracker
+) -> ChatView:
     lock = chat_history.user_lock(user_id)
     if not lock.acquire(blocking=False):
         raise HTTPException(409, BUSY)
@@ -105,11 +107,16 @@ def _send(user_id: int, question: str, language: str, tracker: user_limits.UserU
         update_event_context(language=language)
         hide_error_messages()
         reply = chat_turn.answer(
-            user_id, chat_history.load(user_id), question, language, profiles.get_profile(user_id), tracker
+            user_id,
+            chat_history.load(user_id),
+            question,
+            language,
+            profiles.get_profile(user_id, session_role),
+            tracker,
         )
         # Stored only together with the answer: after an error the user sends the message again
         chat_history.append(user_id, [chat_history.Message(role="user", content=question), reply])
-        return _view(user_id)
+        return _view(user_id, session_role)
     except Exception as e:  # noqa: BLE001 - logged without message content, generic answer
         logger.error("chat failed:\n%s", safe_traceback(e), extra={"step": "chat"})
         log_event("error", step="chat", error=type(e).__name__)
@@ -120,9 +127,9 @@ def _send(user_id: int, question: str, language: str, tracker: user_limits.UserU
 
 @router.post("")
 async def send_message(body: ChatRequest, user: CurrentUser) -> ChatView:
-    question, language = await run_in_threadpool(_prepare, user.id, body)
+    question, language = await run_in_threadpool(_prepare, user.id, user.target_role, body)
     tracker = await limit_user(user)  # rejected input does not count for the limits
-    return await run_in_threadpool(_send, user.id, question, language, tracker)
+    return await run_in_threadpool(_send, user.id, user.target_role, question, language, tracker)
 
 
 @router.delete("", status_code=204)
@@ -141,7 +148,7 @@ def export_chat(fmt: Literal["json", "md"], user: CurrentUser) -> Response:
     messages = [m.model_dump(mode="json") for m in chat_history.load(user.id)]
     if not messages:
         raise HTTPException(404, "The chat is empty.")
-    role = profiles.get_profile(user.id).target_role
+    role = profiles.get_profile(user.id, user.target_role).target_role
     if fmt == "json":
         content, media_type = chat_to_json(messages, role), "application/json"
     else:
@@ -177,11 +184,11 @@ def create_issue(proposal_id: str, body: IssueText, user: CurrentUser) -> ChatVi
             log_event("error", step=github_issues.TOOL, error="issue_not_created")
             raise HTTPException(502, f"Could not create the issue: {github_issues.error_message(result)}")
         chat_history.update_proposal(user.id, proposal_id, issue=result)
-    return _view(user.id)
+    return _view(user.id, user.target_role)
 
 
 @router.delete("/issues/{proposal_id}")
 def cancel_issue(proposal_id: str, user: CurrentUser) -> ChatView:
     if _proposal(user.id, proposal_id).issue is None:
         chat_history.update_proposal(user.id, proposal_id, cancelled=True)
-    return _view(user.id)
+    return _view(user.id, user.target_role)

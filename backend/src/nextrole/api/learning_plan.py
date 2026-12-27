@@ -31,12 +31,12 @@ def server_error(step: str, error: Exception) -> HTTPException:
     return HTTPException(500, "Something went wrong on the server. Please try again.")
 
 
-def _prepare(user_id: int, body: PlanRequest) -> tuple[Record, PlanChoice]:
+def _prepare(user_id: int, session_role: str, body: PlanRequest) -> tuple[Record, PlanChoice]:
     """All input checks, before the limits and any LLM call."""
     language = config.SUPPORTED_LANGUAGES.get(body.language)
     if language is None:
         raise HTTPException(400, "Unsupported language.")
-    profile = profiles.get_profile(user_id)
+    profile = profiles.get_profile(user_id, session_role)
     if not profile.target_role or not profile.skills:
         raise HTTPException(400, "Add a target role and skills on your profile first.")
 
@@ -63,10 +63,10 @@ def _prepare(user_id: int, body: PlanRequest) -> tuple[Record, PlanChoice]:
 
 
 def _build(
-    user_id: int, body: PlanRequest, tracker: user_limits.UserUsageTracker | None
+    user_id: int, session_role: str, body: PlanRequest, tracker: user_limits.UserUsageTracker | None
 ) -> PlanView:
     with learning_plans.user_lock(user_id):
-        record, choice = _prepare(user_id, body)  # again: it may have changed while waiting
+        record, choice = _prepare(user_id, session_role, body)  # again: it may have changed while waiting
         if tracker is None and learning_plans.needs_llm(record, choice):
             raise HTTPException(409, "The plan changed in the meantime. Please try again.")
         update_event_context(language=choice.language)
@@ -75,7 +75,7 @@ def _build(
         try:
             learning_plans.generate(record, choice, {"callbacks": [tracker]} if tracker else None)
             learning_plans.save(user_id, record)
-            return build_view(user_id, record)
+            return build_view(user_id, record, session_role)
         except Exception as e:  # noqa: BLE001 - logged without personal data, generic answer
             raise server_error(PLAN_STEP, e) from None
 
@@ -87,7 +87,7 @@ def get_plan(user: CurrentUser) -> PlanView | None:
     if record is None:
         return None
     try:
-        return build_view(user.id, record)
+        return build_view(user.id, record, user.target_role)
     except Exception as e:  # noqa: BLE001
         raise server_error("load_learning_plan", e) from None
 
@@ -95,9 +95,9 @@ def get_plan(user: CurrentUser) -> PlanView | None:
 @router.post("")
 async def create_plan(body: PlanRequest, user: CurrentUser) -> PlanView:
     """Create (or retry, focus, reset) the plan. Only a request that needs the LLM counts for the limits."""
-    record, choice = await run_in_threadpool(_prepare, user.id, body)
+    record, choice = await run_in_threadpool(_prepare, user.id, user.target_role, body)
     tracker = await limit_user(user) if learning_plans.needs_llm(record, choice) else None
-    return await run_in_threadpool(_build, user.id, body, tracker)
+    return await run_in_threadpool(_build, user.id, user.target_role, body, tracker)
 
 
 @router.get("/export/{fmt}")

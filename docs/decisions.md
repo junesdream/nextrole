@@ -655,3 +655,18 @@ the step.
 **Alternative:** A separate limit for guests (per IP), so they can search as in Streamlit. Rejected, because every new guest would get a new budget on the server's key. A chart library was not added.
 
 **Learned:** A guest can still turn on the shared schedule, and the worker then spends the server's key. This matches Streamlit, but should be restricted before the API is public. Embedding calls are not counted in the budget (Step 56), so a manual update is limited mainly by the rate limit.
+
+## Step 65: Profile saving, session role and language in the web app
+
+**What:**
+- Saving the profile no longer needs the CV again: it needs a CV, a skill or a stored CV. With "Remember my CV" ticked and an empty CV field, the stored CV is kept.
+- With "Remember my target role" off, the role is kept for the login session (table `session_roles`) and goes before a remembered role. Logout, a new login and "Delete all my data" remove it.
+- The language menu follows the login: the saved preference after login and after saving it on My memory, English for logged-out visitors and users without a preference (`lib/language-rules.ts`).
+- Header links to Profile, Skill gap, Learning plan, Chat and Help.
+- First frontend tests, with Node's built-in runner (`npm test`), no new dependency.
+
+**Why:** Gaps to Streamlit found after moving the pages.
+
+**Alternative:** Keep the session role in the browser and send it with every request. Rejected, because every endpoint would have to accept and check it.
+
+**Learned:** What Streamlit's session did by itself (keeping a value, forgetting it for the next user) has to be built on purpose, on the server and in `localStorage`.

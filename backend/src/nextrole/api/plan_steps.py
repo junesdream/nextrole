@@ -117,7 +117,7 @@ def save_resource(number: int, body: Resource, user: CurrentUser) -> PlanView:
             raise HTTPException(409, "This resource is already in the plan.")
         record.proposals.pop(key, None)
         learning_plans.save(user.id, record)
-    return build_view(user.id, record)
+    return build_view(user.id, record, user.target_role)
 
 
 @router.post("/issue")
@@ -139,4 +139,4 @@ def create_issue(number: int, body: Issue, user: CurrentUser) -> PlanView:
             raise HTTPException(409, "The plan has changed. Please reload the page.")
         record.issues[key] = result
         learning_plans.save(user.id, record)
-    return build_view(user.id, record)
+    return build_view(user.id, record, user.target_role)

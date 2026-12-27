@@ -170,7 +170,7 @@ def _failure(record: Record) -> Failure | None:
     return None
 
 
-def build_view(user_id: int, record: Record) -> PlanView:
+def build_view(user_id: int, record: Record, session_role: str) -> PlanView:
     progress = record.progress
     rows = [
         RunStep(name=name, status=status, seconds=progress.step_durations.get(name))
@@ -183,7 +183,7 @@ def build_view(user_id: int, record: Record) -> PlanView:
     return PlanView(
         target_role=progress.target_role,
         language=codes.get(choice.language, "en") if choice else "en",
-        profile_changed=not record.matches(profiles.get_profile(user_id)),
+        profile_changed=not record.matches(profiles.get_profile(user_id, session_role)),
         run_steps=rows,
         error=_failure(record),
         result=_results(user_id, record) if record.plan else None,

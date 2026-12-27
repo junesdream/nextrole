@@ -7,14 +7,14 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from nextrole import config, user_limits, users
+from nextrole import config, sessions, user_limits
 from nextrole.api.auth import get_current_user
 from nextrole.monitoring import log_event, update_event_context
 from nextrole.runtime import use_session
 
 router = APIRouter(tags=["usage"])
 
-CurrentUser = Annotated[users.User, Depends(get_current_user)]
+CurrentUser = Annotated[sessions.SessionUser, Depends(get_current_user)]
 
 
 class Usage(BaseModel):

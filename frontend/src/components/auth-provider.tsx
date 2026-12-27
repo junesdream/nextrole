@@ -12,6 +12,9 @@ import {
 } from "react";
 
 import { api, ApiError, type User } from "@/lib/api";
+import { languageStore } from "@/lib/language";
+import { syncLanguage } from "@/lib/language-rules";
+import { memoryApi } from "@/lib/memory-api";
 
 type Auth = {
   // undefined while the session is being checked, null when logged out
@@ -70,6 +73,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (e: unknown) => applyFailure(id, e),
     );
   }, [pathname, applyUser, applyFailure]);
+
+  // The language follows the login. An unreachable server is not a logout.
+  const userId = user === undefined || (!user && error) ? undefined : (user?.id ?? null);
+  useEffect(() => {
+    if (userId === undefined) return;
+    let current = true;
+    syncLanguage(
+      userId,
+      languageStore,
+      () => memoryApi.list().then((memory) => memory.items),
+      () => current,
+    ).catch(() => {
+      // The language stays English; the next page load tries again
+    });
+    return () => {
+      current = false;
+    };
+  }, [userId]);
 
   return (
     <AuthContext value={{ user, error, signIn, refresh }}>

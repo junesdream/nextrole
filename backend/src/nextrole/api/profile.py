@@ -36,16 +36,17 @@ class Skills(BaseModel):
 
 @router.get("")
 def get_profile(user: CurrentUser) -> profiles.Profile:
-    return profiles.get_profile(user.id)
+    return profiles.get_profile(user.id, user.target_role)
 
 
 @router.put("")
 def save_profile(update: ProfileUpdate, user: CurrentUser) -> profiles.Profile:
     try:
-        profiles.save_profile(user.id, **update.model_dump())
+        profiles.save_profile(user.id, session_id=user.session_id, **update.model_dump())
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
-    return profiles.get_profile(user.id)
+    # user.target_role is from before this save
+    return profiles.get_profile(user.id, "" if update.remember_role else update.target_role.strip())
 
 
 def _pdf_text(data: bytes, name: str) -> str:

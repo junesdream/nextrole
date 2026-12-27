@@ -1,7 +1,8 @@
-// The chosen language, kept in localStorage. It will later set the language
-// of AI answers. The UI text stays English.
+// The chosen language, kept in localStorage. It sets the language of AI
+// answers. The UI text stays English.
 import { useSyncExternalStore } from "react";
 
+import type { LanguageStore } from "@/lib/language-rules";
 import { LANGUAGES, type Language } from "@/lib/languages";
 
 export { LANGUAGES, type Language };
@@ -30,6 +31,29 @@ export function setLanguage(language: Language) {
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
+
+const OWNER_KEY = "nextrole.language.owner";
+let fallbackOwner: string | null = null;
+
+// Who the stored language belongs to, see language-rules.ts
+export const languageStore: LanguageStore = {
+  owner: () => {
+    try {
+      return window.localStorage.getItem(OWNER_KEY) ?? fallbackOwner;
+    } catch {
+      return fallbackOwner;
+    }
+  },
+  setOwner: (owner) => {
+    fallbackOwner = owner;
+    try {
+      window.localStorage.setItem(OWNER_KEY, owner);
+    } catch {
+      // As above: lasts until the page is reloaded
+    }
+  },
+  setLanguage,
+};
 
 // "storage" reports a change made in another tab
 function subscribe(onChange: () => void) {

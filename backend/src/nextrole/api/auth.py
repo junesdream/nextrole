@@ -63,7 +63,7 @@ def limit_attempts(request: Request) -> None:
         )
 
 
-def get_current_user(token: SessionToken = None) -> users.User:
+def get_current_user(token: SessionToken = None) -> sessions.SessionUser:
     """Dependency for protected endpoints: the logged-in user, or 401."""
     user = sessions.get_user(token) if token else None
     if user is None:

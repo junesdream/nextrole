@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
 import { ApiError } from "@/lib/api";
+import { setLanguage } from "@/lib/language";
+import { savedLanguage } from "@/lib/language-rules";
 import { memoryApi, type Memory, type MemoryKey } from "@/lib/memory-api";
 
 export function useMemory() {
@@ -78,7 +80,11 @@ export function useMemory() {
   const save = (key: MemoryKey, value: string) =>
     run(
       () => memoryApi.save(key, value),
-      () => "Saved.",
+      (result) => {
+        const language = key === "language" && savedLanguage(result.items);
+        if (language) setLanguage(language);
+        return "Saved.";
+      },
     );
 
   const remove = (id: number) =>

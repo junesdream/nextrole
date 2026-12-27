@@ -45,6 +45,11 @@ CREATE TABLE IF NOT EXISTS memories (
     updated_at TEXT NOT NULL,
     UNIQUE (user_id, key)
 );
+CREATE TABLE IF NOT EXISTS session_roles (
+    session_id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    target_role TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS profile_skills (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     skills TEXT NOT NULL
@@ -210,6 +215,7 @@ def delete_all(user_id: int) -> int:
         deleted = conn.execute("DELETE FROM memories WHERE user_id = ?", (user_id,)).rowcount
         # The skills saved on the web profile page are personal data too (not counted)
         conn.execute("DELETE FROM profile_skills WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM session_roles WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM learning_plans WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM chat_messages WHERE user_id = ?", (user_id,))
     logger.info("all memory deleted: user_id=%d count=%d", user_id, deleted, extra={"step": "memory"})
@@ -255,11 +261,15 @@ def has_stored_cv(user_id: int) -> bool:
 
 
 def save_profile(user_id: int, target_role: str, cv_text: str, remember_role: bool, remember_cv: bool) -> None:
-    """Profile page "Save": remember the role if wanted; store the CV only with the opt-in, else delete a stored CV."""
+    """Profile page "Save": remember the role if wanted; store the CV only with the opt-in, else delete a stored CV.
+
+    With the opt-in and an empty cv_text a stored CV is kept.
+    """
     if remember_role:
         upsert_memory(user_id, "target_role", target_role, source="profile")
     if remember_cv:
-        upsert_memory(user_id, "cv", cv_text, source="profile")
+        if cv_text.strip():
+            upsert_memory(user_id, "cv", cv_text, source="profile")
     else:
         for memory in list_memories(user_id):
             if memory.key == "cv":

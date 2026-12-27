@@ -78,6 +78,17 @@ def test_send_read_and_clear(monkeypatch):
     assert client.get("/chat").json()["messages"] == []
 
 
+def test_chat_uses_the_role_of_the_login_session(monkeypatch):
+    script(monkeypatch, reply("Sure."))
+    client = login(ready=False)
+    profile = {"target_role": "Data engineer", "cv_text": "", "skills": ["Python"], "remember_role": False}
+    assert client.put("/profile", json=profile).status_code == 200
+    assert client.get("/chat").json()["ready"]
+    body = client.post("/chat", json={"message": "What next?"}).json()
+    assert body["target_role"] == "Data engineer"
+    assert len(body["messages"]) == 2
+
+
 def test_tool_calls_are_shown_without_the_cv(monkeypatch):
     monkeypatch.setattr(agent, "_map_to_esco", lambda skills: EscoMapping(matches=[]))
     script(monkeypatch, tool_call("map_to_esco", {"skills": ["Python"]}), reply("Done."))

@@ -1,7 +1,13 @@
-// Links to the public pages. No hooks, so the server-rendered header can use it.
+// Header links. No hooks, so the server-rendered header can use it. Pages that
+// need a login handle that themselves.
 import Link from "next/link";
 
 const LINKS = [
+  { href: "/profile", label: "Profile" },
+  { href: "/skill-gap", label: "Skill gap" },
+  { href: "/learning-plan", label: "Learning plan" },
+  { href: "/chat", label: "Chat" },
+  { href: "/help", label: "Help" },
   { href: "/knowledge-base", label: "Knowledge base" },
   { href: "/live-updates", label: "Live updates" },
   { href: "/analytics", label: "Analytics" },

@@ -121,6 +121,14 @@ def start_report() -> RunReport:
 
 # --- Tools ---
 
+_hide_messages: contextvars.ContextVar[bool] = contextvars.ContextVar("hide_error_messages", default=False)
+
+
+def hide_error_messages() -> None:
+    """For this request (and its tool threads): failed tools log the error type, never the message."""
+    _hide_messages.set(True)
+
+
 def safe_traceback(error: BaseException) -> str:
     """Stack and type of the error and its causes, without exception messages (they can quote user input).
 
@@ -182,7 +190,8 @@ def call_tool[T](name: str, fn: Callable[..., T], *args: Any, timeout_s: float |
     # Provider errors can quote the input, so only their type is logged here
     error = outcome.get("error")
     from_provider = error is not None and isinstance(error.__cause__ or error, openai.APIError)
-    logger.warning("tool failed after %.1fs: %s", seconds, kind if from_provider else reason, extra={"step": name})
+    shown = kind if from_provider or _hide_messages.get() else reason
+    logger.warning("tool failed after %.1fs: %s", seconds, shown, extra={"step": name})
     if "error" in outcome:
         logger.error("traceback:\n%s", safe_traceback(outcome["error"]), extra={"step": name})
     # Error type only: the message can contain user input

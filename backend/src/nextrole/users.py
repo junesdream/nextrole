@@ -53,6 +53,11 @@ CREATE TABLE IF NOT EXISTS learning_plans (
     user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     record TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    message TEXT NOT NULL
+);
 """
 
 
@@ -206,6 +211,7 @@ def delete_all(user_id: int) -> int:
         # The skills saved on the web profile page are personal data too (not counted)
         conn.execute("DELETE FROM profile_skills WHERE user_id = ?", (user_id,))
         conn.execute("DELETE FROM learning_plans WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM chat_messages WHERE user_id = ?", (user_id,))
     logger.info("all memory deleted: user_id=%d count=%d", user_id, deleted, extra={"step": "memory"})
     return deleted
 

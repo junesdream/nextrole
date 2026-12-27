@@ -104,6 +104,9 @@ class UserUsageTracker(UsageTracker):
         self.user_id = user_id
         self._save_lock = threading.Lock()
 
+    def _error_detail(self, error: BaseException) -> str:
+        return "(message not logged)"  # API: a provider message can quote the user's text
+
     def on_llm_end(self, response: LLMResult, *, run_id: UUID, **kwargs: Any) -> None:
         # The lock keeps the difference of the totals to this one call
         with self._save_lock:

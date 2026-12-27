@@ -608,3 +608,20 @@ the step.
 **Alternative:** Keep the plan only in the browser and send it back for export and GitHub issues. Rejected, because the server would have to trust plan text and resource links from the client, and a reload would cost a new LLM call.
 
 **Learned:** What Streamlit keeps in `st.session_state` needs an explicit home in a web API. Small functions inside a Streamlit page cannot be imported without running the page, so the coverage note is written a second time in `api/plan_view.py`.
+
+## Step 62: Chat in the API and Next.js
+
+**What:**
+- New `nextrole/api/chat.py`: `GET`, `POST` and `DELETE /chat`, export as JSON or Markdown, `POST /chat/pdf` for a job ad PDF, and confirm or cancel of a GitHub issue draft. `POST /chat` checks the input (same guard and length limit as Streamlit) and then uses `limit_user`.
+- New `nextrole/chat_history.py`: the history per user in the table `chat_messages`; every query filters by the user id. "Delete all my data" removes it.
+- New `nextrole/chat_turn.py`: profile prefix, sources and issue context around the unchanged agent (`run_chat`).
+- Privacy: the CV text in tool arguments is replaced before it is stored, and tool error details are not sent or stored. For API requests, log lines of failed LLM calls and chat tools contain the error type, not the message.
+- Page `/chat`: messages, tool calls, sources, issue drafts, preferences, usage, retry, job ad upload, export. Model output is shown with a small Markdown renderer that builds React elements, so HTML stays text and no images are loaded.
+
+**Why:** The chat is the main way to ask follow-up questions about the gap and about single job ads.
+
+**Alternative:** Keep the history in the browser and send it with every message. Rejected, because the client could then invent earlier answers and tool results. Streaming the tool steps live was left out for now: the page shows "Thinking…" and then all tool calls. A Markdown library was not added.
+
+**Differences to Streamlit:** The history stays after logout until it is cleared. A failed message is not stored; it stays in the input field. Without a stored CV the agent gets the saved skill list. There is no model choice, own API key or failure simulator.
+
+**Learned:** Data that only lived in the browser session needs a new privacy check once it is stored on the server.

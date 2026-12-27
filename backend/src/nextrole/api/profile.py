@@ -48,9 +48,9 @@ def save_profile(update: ProfileUpdate, user: CurrentUser) -> profiles.Profile:
     return profiles.get_profile(user.id)
 
 
-def _pdf_text(data: bytes) -> str:
+def _pdf_text(data: bytes, name: str) -> str:
     file = BytesIO(data)
-    file.name = "CV.pdf"
+    file.name = name  # used in error messages
     try:
         return read_uploaded_text(file)
     except ValueError as e:
@@ -62,6 +62,11 @@ def _pdf_text(data: bytes) -> str:
 @router.post("/pdf")
 async def read_cv_pdf(request: Request, user: CurrentUser) -> CvText:
     """Text of a PDF sent as the request body. No LLM call, nothing is stored."""
+    return CvText(cv_text=await pdf_body_text(request, "CV.pdf"))
+
+
+async def pdf_body_text(request: Request, name: str) -> str:
+    """Text of the PDF in the request body (also used for job ads in the chat)."""
     # Also keeps other websites out: this content type needs a CORS preflight
     if request.headers.get("content-type") != "application/pdf":
         raise HTTPException(415, "Please upload a PDF file.")
@@ -70,7 +75,7 @@ async def read_cv_pdf(request: Request, user: CurrentUser) -> CvText:
         data.extend(chunk)
         if len(data) > MAX_PDF_BYTES:
             raise HTTPException(413, "The PDF is too large (max 5 MB).")
-    return CvText(cv_text=await run_in_threadpool(_pdf_text, bytes(data)))
+    return await run_in_threadpool(_pdf_text, bytes(data), name)
 
 
 @router.post("/extract")

@@ -215,10 +215,15 @@ class UsageTracker(BaseCallbackHandler):
     def on_llm_error(self, error: BaseException, *, run_id: UUID, **kwargs: Any) -> None:
         with self._lock:
             start, step, model = self._runs.pop(run_id, (perf_counter(), "llm", config.LLM_MODEL))
-        logger.error("model=%s error=%s: %s", model, type(error).__name__, error, extra={"step": step})
+        detail = self._error_detail(error)
+        logger.error("model=%s error=%s: %s", model, type(error).__name__, detail, extra={"step": step})
         # Error type only: the message could quote the prompt
         log_event("error", step=step, model=model, duration_s=round(perf_counter() - start, 3),
                   error=type(error).__name__)
+
+    def _error_detail(self, error: BaseException) -> str:
+        """Message part of the LLM error log line."""
+        return str(error)
 
     # Tool calls of the agent (the tracker is attached to the agent run). Arguments are not logged: they hold CV text.
     def on_tool_start(self, serialized, input_str, *, run_id: UUID, **kwargs: Any) -> None:

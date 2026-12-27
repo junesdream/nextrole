@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { useAuth } from "@/components/auth-provider";
@@ -45,6 +46,12 @@ export function Dashboard({ user }: { user: User }) {
         </p>
       </div>
       <StepCards />
+      <Link href="/chat" className="soft-card block rounded-xl bg-card p-4">
+        <p className="font-medium">Chat</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Ask the career coach about your profile or a job ad.
+        </p>
+      </Link>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

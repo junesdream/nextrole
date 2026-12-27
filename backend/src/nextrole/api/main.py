@@ -1,4 +1,4 @@
-"""FastAPI backend (replaces the Streamlit app step by step).
+"""FastAPI backend of the web app.
 
 Run from backend/: uv run uvicorn nextrole.api.main:app --reload
 """
@@ -29,7 +29,7 @@ FRONTEND_ORIGIN = "http://localhost:3000"  # Next.js dev server
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    setup_logging()  # logs/nextrole.log and console, as in Streamlit
+    setup_logging()  # logs/nextrole.log and console
     yield
 
 

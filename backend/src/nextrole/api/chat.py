@@ -20,11 +20,11 @@ from nextrole.api.limits import Ai, CurrentUser, limit_user
 from nextrole.api.profile import pdf_body_text
 from nextrole.api.progress import Emit, step, stream, wants_stream
 from nextrole.export import chat_to_json, chat_to_markdown
+from nextrole.file_text import job_ad_message
 from nextrole.guard import check_user_input
 from nextrole.integrations import github_issues
 from nextrole.monitoring import log_event, logger, update_event_context
 from nextrole.resilience import hide_error_messages, is_tool_error, safe_traceback
-from nextrole.ui.file_text import job_ad_message
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 BUSY = "Your previous message is still being answered. Please wait."
@@ -91,7 +91,7 @@ def _prepare(user_id: int, session_role: str, body: ChatRequest) -> tuple[str, s
             raise HTTPException(400, "The job ad file contains no text.")
         name = " ".join(body.job_ad.file_name.split())
         question = job_ad_message(question, name, body.job_ad.text)
-    # Same check and limit as in Streamlit (job ad limit, so a pasted ad plus a question fits)
+    # Input guard with the job ad limit (so a pasted ad plus a question fits)
     guard = check_user_input(question, max_chars=config.MAX_AD_CHARS)
     if not guard.ok:
         raise HTTPException(400, guard.reason)

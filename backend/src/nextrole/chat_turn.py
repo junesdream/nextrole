@@ -1,8 +1,4 @@
-"""One chat turn of a web user: what the Streamlit chat page does around the agent.
-
-ui/chat.py cannot be imported without running the page, so the profile prefix, sources and
-issue context are written here for the API.
-"""
+"""One chat turn of a web user around the agent: profile prefix, sources and issue context."""
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -22,12 +18,12 @@ from nextrole.monitoring import UsageTracker, log_event, user_hash
 from nextrole.prompts import applied_preferences
 from nextrole.resilience import is_tool_error
 from nextrole.text_utils import shorten_preview
-from nextrole.tools.job_ad import is_job_ad_message
-from nextrole.ui.tool_summary import (
+from nextrole.tool_summary import (
     is_error_text,
     result_display,
     summarize_tool_result,
 )
+from nextrole.tools.job_ad import is_job_ad_message
 
 SNIPPET_CHARS = 300
 SOURCE_TOOLS = {"search_job_postings", "search_knowledge"}
@@ -132,7 +128,7 @@ def collect_sources(tool_calls: list[dict]) -> list[Source]:
 
 
 def issue_proposals(user_id: int, tool_calls: list[dict], target_role: str) -> list[IssueProposal]:
-    """Drafts of propose_github_issue in one answer, one per issue key (same key as in Streamlit)."""
+    """Drafts of propose_github_issue in one answer, one per issue key (same key as on the learning plan)."""
     proposals: dict[str, IssueProposal] = {}
     for call in tool_calls:
         draft = call["result"]

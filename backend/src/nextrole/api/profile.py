@@ -8,9 +8,9 @@ from pydantic import BaseModel
 
 from nextrole import profiles, user_limits
 from nextrole.api.limits import CurrentUser, limit_user
+from nextrole.file_text import read_uploaded_text
 from nextrole.resilience import call_tool, is_tool_error
 from nextrole.tools.cv_skills import extract_skills
-from nextrole.ui.file_text import read_uploaded_text  # pure functions, no Streamlit
 
 MAX_PDF_BYTES = 5 * 1024 * 1024
 

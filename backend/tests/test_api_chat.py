@@ -1,14 +1,17 @@
 """Tests for /chat (SQLite in tmp_path, scripted fake model, no API calls)."""
+import json
 import logging
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from langchain_core.messages import AIMessage
 
-from nextrole import agent, chat_history, config, profiles, users
+from nextrole import agent, chat_history, chat_turn, config, profiles, users
 from nextrole.api import auth
 from nextrole.api.main import app
 from nextrole.evaluation.failure_check import FakeChatModel
+from nextrole.integrations import github_issues
 from nextrole.monitoring import logger
 from nextrole.runtime import get_api_key
 from nextrole.tools.esco_mapping import EscoMapping
@@ -174,6 +177,69 @@ def test_issue_draft_of_another_user_is_not_found(monkeypatch):
     assert login("bob").delete(f"/chat/issues/{proposal['id']}").status_code == 404
     cancelled = alice.delete(f"/chat/issues/{proposal['id']}").json()["messages"][-1]
     assert cancelled["issue_proposals"][0]["cancelled"]
+
+
+def fake_github(monkeypatch) -> list[dict]:
+    """GitHub with a configured token; returns the created issues."""
+    issues: list[dict] = []
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        if request.method == "GET":
+            return httpx.Response(200, json=issues)
+        data = json.loads(request.content)
+        number = len(issues) + 1
+        issues.append({"number": number, "html_url": f"https://github.com/o/r/issues/{number}",
+                       "title": data["title"], "body": data["body"]})
+        return httpx.Response(201, json=issues[-1])
+
+    monkeypatch.setattr(config, "GITHUB_TOKEN", "t")
+    monkeypatch.setattr(config, "GITHUB_REPO", "o/r")
+    monkeypatch.setattr(github_issues, "TRANSPORT", httpx.MockTransport(handle))
+    return issues
+
+
+def draft(client, monkeypatch) -> dict:
+    script(monkeypatch, tool_call("propose_github_issue", {"skill": "Docker"}), reply("Check the preview."))
+    answer = client.post("/chat", json={"message": "Create an issue for Docker"}).json()["messages"][-1]
+    return answer["issue_proposals"][0]
+
+
+def test_confirmed_issue_is_created_once(monkeypatch):
+    issues = fake_github(monkeypatch)
+    client = login()
+    first = draft(client, monkeypatch)
+    assert issues == []  # a draft sends nothing
+
+    body = {"title": "Learn Docker basics", "body": first["body"]}
+    for _ in range(2):
+        response = client.post(f"/chat/issues/{first['id']}", json=body)
+        assert response.json()["messages"][-1]["issue_proposals"][0]["issue"]["number"] == 1
+    assert [i["title"] for i in issues] == ["Learn Docker basics"]
+
+    # A second draft of the same skill finds the issue instead of creating another
+    second = draft(client, monkeypatch)
+    response = client.post(f"/chat/issues/{second['id']}", json={"body": second["body"]})
+    issue = response.json()["messages"][-1]["issue_proposals"][0]["issue"]
+    assert (issue["number"], issue["created"]) == (1, False)
+    assert len(issues) == 1
+
+
+def test_draft_without_github_cannot_be_confirmed(monkeypatch):
+    client = login()
+    proposal = draft(client, monkeypatch)
+    assert client.get("/chat").json()["github_configured"] is False
+    assert client.post(f"/chat/issues/{proposal['id']}", json={"body": "text"}).status_code == 400
+
+
+def test_sources_carry_the_score_label_of_their_search(monkeypatch):
+    monkeypatch.setattr(config, "USE_HYBRID_FOR_KNOWLEDGE", True)
+    monkeypatch.setattr(config, "USE_HYBRID_FOR_ANALYSIS", False)
+    hybrid, vector = chat_turn.collect_sources([
+        {"name": "search_knowledge", "result": {"hits": [{"ad_id": 7, "score": 0.0328, "content": "Hybrid"}]}},
+        {"name": "search_job_postings", "result": {"hits": [{"ad_id": 8, "score": 0.41, "snippet": "Vector"}]}},
+    ])
+    assert hybrid.score_label == "relevance score (higher = better)"
+    assert vector.score_label == "distance (lower = closer)"
 
 
 @pytest.mark.parametrize("body, message", [

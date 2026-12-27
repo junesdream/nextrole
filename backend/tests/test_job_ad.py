@@ -6,6 +6,7 @@ from langchain_core.messages import SystemMessage
 
 from nextrole import agent, analysis, config, llm, prompts
 from nextrole.resilience import is_tool_error
+from nextrole.tool_summary import summarize_tool_result
 from nextrole.tools import job_ad
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_ad import (
@@ -20,7 +21,6 @@ from nextrole.tools.skill_coverage import (
     SkillCoverage,
     check_skill_coverage,
 )
-from nextrole.ui.tool_summary import summarize_tool_result
 
 AD = """Junior Web Developer (m/w/d)
 Must have: JavaScript, HTML, Git. Nice to have: Docker, React."""

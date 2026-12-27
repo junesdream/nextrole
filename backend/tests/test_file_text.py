@@ -1,22 +1,21 @@
-"""Chat upload of a job ad: user message from question + file text, and reading the file (no Streamlit, no API calls)."""
+"""Chat upload of a job ad: user message from question + file text, and reading the file (no API calls)."""
 import io
 
 import pytest
 from pypdf import PdfWriter
 
-from nextrole.tools.job_ad import is_job_ad_message
-from nextrole.ui.file_text import (
+from nextrole.file_text import (
     DEFAULT_JOB_AD_QUESTION,
     job_ad_message,
     read_uploaded_text,
-    split_job_ad_message,
 )
+from nextrole.tools.job_ad import is_job_ad_message
 
 AD = "Junior Web Developer\nMust have: JavaScript, HTML."
 
 
 class Upload(io.BytesIO):
-    """Stand-in for Streamlit's UploadedFile: bytes plus a file name."""
+    """An uploaded file: bytes plus a file name."""
 
     def __init__(self, name: str, data: bytes) -> None:
         super().__init__(data)
@@ -51,22 +50,6 @@ def test_empty_question_gets_the_default_question(question):
 def test_built_message_is_detected_as_job_ad():
     assert is_job_ad_message(job_ad_message("Was fehlt mir?", "stelle.pdf", AD))
     assert is_job_ad_message(job_ad_message("", "stelle.pdf", AD))
-
-
-# --- split_job_ad_message (chat history: question + ad in an expander) ---
-
-def test_split_returns_question_file_name_and_ad():
-    message = job_ad_message("What do I need?", "Stelle (Berlin).pdf", AD)
-    assert split_job_ad_message(message) == ("What do I need?", "Stelle (Berlin).pdf", AD)
-
-
-def test_split_without_question_returns_the_default_question():
-    question, name, ad = split_job_ad_message(job_ad_message("", "ad.txt", AD))
-    assert (question, name, ad) == (DEFAULT_JOB_AD_QUESTION, "ad.txt", AD)
-
-
-def test_split_of_a_normal_message_returns_it_unchanged():
-    assert split_job_ad_message("What am I missing?") == ("What am I missing?", None, None)
 
 
 # --- read_uploaded_text ---

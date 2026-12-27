@@ -90,13 +90,13 @@ def plan_id(choice: PlanChoice) -> str:
 
 
 def issue_key(user_id: int, step: PlanStep, made_for: AnalysisResult) -> str:
-    """The same key as in Streamlit, so both apps find each other's issues."""
+    """Idempotency key of the step's issue; the chat drafts use the same one."""
     skill = github_issues.esco_skill(step.skill, [*made_for.gap.missing, *made_for.gap.optional_missing])
     return github_issues.idempotency_key(user_hash(user_id), made_for.target_role, skill)
 
 
 def _coverage_note(missing: list[str], plan: LearningPlan) -> str | None:
-    """As coverage_caption of the Streamlit page (which cannot be imported without running the page)."""
+    """Which missing skills the full plan has no step for, or None."""
     names = set()
     for step in plan.steps:
         names.add(step.skill.strip().casefold())

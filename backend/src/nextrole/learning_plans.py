@@ -1,4 +1,4 @@
-"""Learning plan of a web user: what Streamlit keeps in the browser session, stored per user.
+"""Learning plan of a web user, stored per user.
 
 One record per user (table learning_plans, schema in users.py): the analysis (finished steps are kept,
 so a retry starts at the failed step), the created plans, Context7 proposals and created GitHub issues.

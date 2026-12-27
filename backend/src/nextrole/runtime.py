@@ -1,7 +1,7 @@
-"""Per-session settings (model, API key, logged-in user) without importing Streamlit in the core.
+"""Per-request settings (model, API key, logged-in user) for the core.
 
-The UI calls use_session() at the start of every run, the API per paid request. Context variables
-reach the agent's tool threads too (LangChain copies the context), st.session_state does not.
+The API calls use_session() per paid request. Context variables reach the agent's tool threads too
+(LangChain copies the context).
 """
 import re
 from contextvars import ContextVar
@@ -45,7 +45,7 @@ def get_api_key() -> str:
     key = _api_key.get() or config.OPENROUTER_API_KEY
     if not key:
         raise RuntimeError(
-            "No OpenRouter API key found. Enter your key in the sidebar ('API key') "
+            "No OpenRouter API key found. Enter your key under 'AI settings'"
             "or set OPENROUTER_API_KEY in .env."
         )
     return key

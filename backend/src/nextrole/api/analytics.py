@@ -1,6 +1,6 @@
 """Analytics: usage, cost, latency and quality from the event log and docs/rag-evaluation.md.
 
-Login required, as in the Streamlit page (ui/analytics.py). The numbers cover all users;
+Login required. The numbers cover all users;
 events hold only metadata. No LLM calls.
 """
 import json

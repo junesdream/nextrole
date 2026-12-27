@@ -140,16 +140,16 @@ MAX_NOTE_CHARS = 1000   # all notes together (one "note" item, new notes are app
 SESSION_DAYS = 7  # a session expires this long after login
 SESSION_COOKIE = "nextrole_session"
 COOKIE_SECURE = os.getenv("NEXTROLE_COOKIE_SECURE") == "1"  # set to 1 behind HTTPS; off for localhost
-# Set to 1 to stop new accounts (API and Streamlit); login keeps working. Default: open
+# Set to 1 to stop new accounts; login keeps working. Default: open
 REGISTRATION_CLOSED = os.getenv("NEXTROLE_REGISTRATION_CLOSED") == "1"
 
 # --- Resilience (resilience.py) ---
-DEV_MODE = os.getenv("NEXTROLE_DEV") == "1"  # shows the failure simulator in the sidebar
+DEV_MODE = os.getenv("NEXTROLE_DEV") == "1"  # shows the failure simulator under AI settings
 TOOL_TIMEOUT_S = 30  # a tool or analysis step without a result after this counts as failed
 FALLBACK_MODEL = "anthropic/claude-haiku-5.5"  # used when the chosen model fails twice
 LLM_RETRY_BACKOFF_S = 2.0  # wait before the one retry of a failed LLM call
 
-# --- Limits (per browser session) ---
+# --- Limits ---
 RATE_LIMIT_PER_MINUTE = 5  # user requests (chat turn, analysis, search) per 60 s
-SESSION_BUDGET_USD = 0.50  # Streamlit
+SESSION_BUDGET_USD = 0.50  # limits.check_budget, not used by the API
 USER_DAILY_BUDGET_USD = 0.50  # API: per user and UTC day (user_limits.py)

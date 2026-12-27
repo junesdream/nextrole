@@ -7,7 +7,7 @@ from langchain_core.language_models.fake_chat_models import GenericFakeChatModel
 from langchain_core.messages import AIMessage
 
 from nextrole import analysis, config, profiles, users
-from nextrole.api import auth
+from nextrole.api import auth, plan_view
 from nextrole.api.main import app
 from nextrole.tools import learning_plan
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
@@ -124,7 +124,71 @@ def test_focus_and_reset():
     assert cost(client) == call_cost(3)  # the analysis is reused
     full = client.post("/learning-plan", json={}).json()["result"]
     assert full["focus"] == [] and len(full["steps"]) == 2
+    client.post("/learning-plan", json={"focus": ["linux"]})  # same selection: saved plan
     assert cost(client) == call_cost(3)
+
+
+def test_failed_focus_keeps_the_shown_plan(monkeypatch):
+    def broken(*args):
+        raise RuntimeError("LLM down")
+
+    client = login()
+    full = client.post("/learning-plan", json={}).json()["result"]
+    monkeypatch.setattr(learning_plan, "invoke_structured", broken)
+    body = client.post("/learning-plan", json={"focus": ["linux"]}).json()
+    assert body["result"]["plan_id"] == full["plan_id"]  # old plan unchanged
+    assert body["error"]["retryable"] and body["error"]["focus"] == ["linux"]
+
+    monkeypatch.setattr(learning_plan, "invoke_structured", fake_plan)
+    body = client.post("/learning-plan", json={"focus": ["linux"]}).json()
+    assert body["error"] is None and body["result"]["focus"] == ["linux"]
+
+
+def test_focused_plan_names_a_selected_skill_without_step(monkeypatch):
+    client = login()
+    client.post("/learning-plan", json={})
+    only_docker = LearningPlan(summary="s", steps=[
+        PlanStep(skill="docker", why="w", action="a", duration_weeks=1, evidence_ad_ids=[]),
+    ])
+    monkeypatch.setattr(learning_plan, "invoke_structured", lambda *args: only_docker)
+    result = client.post("/learning-plan", json={"focus": ["docker", "linux"]}).json()["result"]
+    assert result["planned_skills"] == ["docker", "linux"] and result["left_out"] == ["linux"]
+
+
+def test_focus_on_an_occupation_picked_in_the_chart(monkeypatch):
+    matched = OccupationRequirements(
+        query="Web developer", occupation="Web developers", esco_id=1, match_score=0.75, ad_count=40,
+        required=["python", "docker"], optional=[], votes={"Web developers": 15, "Database designers": 5},
+    )
+    other = matched.model_copy(update={"occupation": "Database designers", "required": ["oracle"]})
+    monkeypatch.setattr(analysis, "get_occupation_requirements", lambda role: matched)
+    monkeypatch.setattr(analysis, "requirements_for_occupation", lambda label, query, votes: other)
+    client = login()
+    client.post("/learning-plan", json={})
+    request = {"focus": ["oracle"], "occupation": "Database designers"}
+    result = client.post("/learning-plan", json=request).json()["result"]
+    assert result["plan_occupation"] == "Database designers"
+    assert [s["skill"] for s in result["steps"]] == ["oracle"]
+
+
+MISSING = ["javascript", "html", "css", "git"]
+
+
+@pytest.mark.parametrize("planned, left_out", [
+    (["html", "javascript"], "css, git"),
+    # Full plan in another language: "Translated name (ESCO name)"
+    (["JavaScript (javascript)", "HTML (html)", "Feuilles de style (CSS)"], "git"),
+    (["git", *MISSING, "nice to have skill"], None),
+])
+def test_coverage_note_names_the_skills_without_a_step(planned, left_out):
+    plan = LearningPlan(summary="s", steps=[
+        PlanStep(skill=s, why="w", action="a", duration_weeks=1, evidence_ad_ids=[]) for s in planned
+    ])
+    note = plan_view._coverage_note(MISSING, plan)
+    if left_out is None:
+        assert note is None
+    else:
+        assert f"Not planned: {left_out}." in note
 
 
 def test_bad_input_is_rejected_before_the_llm():

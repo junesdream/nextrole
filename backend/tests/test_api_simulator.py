@@ -7,6 +7,7 @@ from nextrole import agent, config, profiles, users
 from nextrole.api import auth
 from nextrole.api.main import app
 from nextrole.evaluation.failure_check import FakeChatModel
+from nextrole.tools.esco_mapping import EscoMapping
 
 PASSWORD = "correct horse 42"
 RATE_LIMITED = {"X-NextRole-Failure": "llm_rate_limit"}
@@ -54,6 +55,29 @@ def test_simulated_rate_limit_reaches_the_model_call(post_live):
 def test_simulated_tool_failure():
     response = login().post("/skill-gap", json={}, headers=NO_ESCO)
     assert response.status_code == 502 and "map_to_esco" in response.json()["detail"]
+
+
+def test_retry_without_the_header_runs_the_tool(monkeypatch):
+    def map_call(i: int) -> AIMessage:
+        return AIMessage(content="", tool_calls=[{"name": "map_to_esco", "args": {"skills": ["Python"]}, "id": f"c{i}"}])
+
+    model = FakeChatModel(messages=iter([
+        map_call(1), AIMessage(content="First answer."), map_call(2), AIMessage(content="Second answer."),
+    ]))
+    monkeypatch.setattr(agent, "get_llm", lambda model_id=None: model)
+    calls = []
+    monkeypatch.setattr(agent, "_map_to_esco", lambda skills: calls.append(skills) or EscoMapping(matches=[]))
+    client = login()
+
+    first = chat(client, NO_ESCO)
+    assert first["tool_calls"][0]["result"]["status"] == "error"
+    assert calls == []  # the simulated failure stopped the tool
+
+    # Simulator switched off: the FIRST retry must already run the tool
+    second = chat(client, {})
+    assert second["content"] == "Second answer."
+    assert calls == [["Python"]]
+    assert all(c["result"].get("status") != "error" for c in second["tool_calls"])
 
 
 def test_headers_are_ignored_without_dev_mode(monkeypatch):

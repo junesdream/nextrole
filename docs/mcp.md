@@ -129,19 +129,19 @@ message. **Monitoring:** every Context7 call writes one log line (step `context7
 with skill, status, library / candidates, duration and error (`WARNING` for errors); the LLM call is
 logged with tokens and cost (step `skill_to_library`) by the `UsageTracker`.
 
-### 4. UI (Skill gap & plan page)
+### 4. UI (Learning plan page)
 
 Each plan step has a button **Find learning resources (Context7)**:
 
 1. Up to 3 candidate libraries are shown as a radio choice (name + link).
-2. Only the chosen library's docs excerpt is loaded (once per library, kept in `st.session_state`).
+2. Only the chosen library's docs excerpt is loaded (`GET /learning-plan/steps/{number}/resources/snippet`).
 3. The user can edit the **link text** and confirm with **Add to plan** (human in the loop:
    nothing is added without confirmation).
-4. Accepted resources are stored in `PlanStep.resources` of the plan in `st.session_state`
+4. Accepted resources are stored in `PlanStep.resources` of the plan saved for the account (`learning_plans.py`)
    and listed under the step. The same URL twice is not added again (`add_resource`, idempotent).
 5. `not_applicable`, `not_found` and `error` are shown as info / error messages; the plan stays unchanged.
 
-The button counts as a request for the rate limit and session budget (the skill mapping is an LLM call).
+The button counts as a request for the rate limit and daily budget (the skill mapping is an LLM call).
 
 ### 5. Export
 

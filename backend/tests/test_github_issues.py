@@ -1,4 +1,4 @@
-"""GitHub issues from plan steps: preview, confirm, no duplicates, clear errors (fake GitHub, no real API)."""
+"""GitHub issues from plan steps: draft, create, no duplicates, clear errors (fake GitHub, no real API)."""
 import json
 import threading
 import time
@@ -6,12 +6,8 @@ from pathlib import Path
 
 import httpx
 import pytest
-from langchain_core.messages import AIMessage
-from streamlit.testing.v1 import AppTest
 
 from nextrole import agent, config
-from nextrole.analysis import AnalysisResult
-from nextrole.evaluation.failure_check import FakeChatModel
 from nextrole.integrations import github_issues
 from nextrole.integrations.github_issues import (
     GitHubConfigError,
@@ -24,15 +20,8 @@ from nextrole.integrations.github_issues import (
     issue_body,
 )
 from nextrole.resilience import is_tool_error
-from nextrole.tools.cv_skills import ExtractedSkills
-from nextrole.tools.esco_mapping import EscoMapping
-from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.learning_plan import LearningPlan, PlanStep
-from nextrole.tools.occupation import OccupationRequirements
-from nextrole.tools.skill_coverage import SkillCoverage
-from nextrole.tools.skill_gap import SkillGap
 
-APP = str(Path(__file__).resolve().parents[1] / "src" / "nextrole" / "app.py")
 TOKEN = "github_pat_test_SECRET_123"
 REPO = "junesdream/nextrole-test"
 ROLE = "Web developer"
@@ -220,203 +209,15 @@ def test_created_and_existing_are_logged_without_content(github, events_file):
     assert "Private body" not in text and "Learn: git" not in text and TOKEN not in text
 
 
-# --- Plan page ---
-
-def analysis() -> AnalysisResult:
-    return AnalysisResult(
-        target_role=ROLE,
-        extracted=ExtractedSkills(skills=["Python"]),
-        mapping=EscoMapping(matches=[]),
-        occupation=OccupationRequirements(
-            query=ROLE, occupation=OCCUPATION, esco_id=2513, match_score=0.8, ad_count=100,
-            required=["javascript", "git"], optional=[], votes={OCCUPATION: 16},
-        ),
-        coverage=SkillCoverage(covered=[]),
-        gap=SkillGap(have=[], missing=["javascript", "git"], optional_missing=[]),
-        jobs=JobSearchResult(query=ROLE, hits=[
-            JobHit(ad_id=918, esco_label=OCCUPATION, score=0.3, snippet="We need JS…"),
-        ]),
-        step_durations={},
-    )
-
+# --- Chat: the agent only drafts ---
 
 PLAN = LearningPlan(summary="Two steps.", steps=[step("javascript"), step("git", evidence=[])])
-KEY = idempotency_key("guest", ROLE, "javascript")  # guest session, first step
 
-
-def open_page(tmp_path) -> AppTest:
-    """Skill gap & plan page of a guest with a finished analysis and plan."""
-    at = AppTest.from_file(APP, default_timeout=30)
-    at.session_state["user_api_key"] = "test-key"  # the app needs a key; nothing calls the LLM
-    at.session_state["cv_text"] = "Python"
-    at.session_state["target_role"] = ROLE
-    at.run()
-    language = at.session_state["language"]
-    at.session_state["analysis"] = analysis()
-    at.session_state["learning_plan"] = PLAN.model_copy(deep=True)
-    at.session_state["analysis_profile"] = ("Python", ROLE, language, at.session_state["model"])
-    at.session_state["plan_cache"] = {("Python", ROLE, language, ()): at.session_state["learning_plan"]}
-    at.switch_page("ui/plan.py").run()
-    assert not at.exception, at.exception
-    return at
-
-
-@pytest.fixture
-def page(tmp_path, monkeypatch) -> AppTest:
-    monkeypatch.setattr(config, "USERS_DB", tmp_path / "users.db")
-    return open_page(tmp_path)
-
-
-def create_buttons(at: AppTest) -> list:
-    return [b for b in at.button if b.label == "Create GitHub issue"]
-
-
-def click(at: AppTest, label: str) -> None:
-    next(b for b in at.button if b.label == label).click().run()
-    assert not at.exception, at.exception
-
-
-def preview(at: AppTest) -> None:
-    at.button(key=f"gh_create_{KEY}").click().run()
-    assert not at.exception, at.exception
-
-
-def links(at: AppTest) -> list[str]:
-    return [e.proto.url for e in at.get("link_button")]
-
-
-@pytest.fixture
-def configured_page(github, page) -> AppTest:
-    page.run()  # draw again with the GitHub settings
-    return page
-
-
-def test_missing_token_disables_the_button(page, monkeypatch):
-    monkeypatch.setattr(config, "GITHUB_TOKEN", None)
-    page.run()
-    buttons = create_buttons(page)
-    assert len(buttons) == len(PLAN.steps) and all(b.disabled for b in buttons)
-    assert any("GitHub issues are off" in i.value for i in page.info)
-    assert "Two steps." in [m.value for m in page.markdown]  # the rest of the page works
-
-
-def test_preview_makes_no_api_call(configured_page, github):
-    preview(configured_page)
-    assert configured_page.text_input(key=f"gh_title_{KEY}").value == "Learn: javascript"
-    body = configured_page.text_area(key=f"gh_body_{KEY}").value
-    assert "- [ ] GitHub repo with README" in body and "## Evidence\nad 918" in body
-    assert github.requests == []
-
-    click(configured_page, "Cancel")
-    assert not any(b.label == "Confirm & create" for b in configured_page.button)
-    assert github.requests == []
-
-
-def test_confirm_creates_exactly_one_issue(configured_page, github):
-    preview(configured_page)
-    configured_page.text_input(key=f"gh_title_{KEY}").set_value("Learn JavaScript basics")
-    click(configured_page, "Confirm & create")
-
-    [post] = github.posts
-    assert json.loads(post.content)["title"] == "Learn JavaScript basics"  # the corrected title
-    url = f"https://github.com/{REPO}/issues/1"
-    assert any(url in s.value and "created" in s.value for s in configured_page.success)
-    assert links(configured_page) == [url]  # "Open issue" instead of "Create" for this step
-    assert len(create_buttons(configured_page)) == len(PLAN.steps) - 1
-
-    configured_page.run()  # later reruns: still one issue, link stays
-    assert len(github.posts) == 1 and links(configured_page) == [url]
-
-
-def test_second_confirm_while_the_first_runs_is_ignored(configured_page, github):
-    preview(configured_page)
-    # The first confirm is still running (guard set by its callback); the second click must not start another
-    configured_page.session_state["github_pending"] = {KEY: time.time()}
-    click(configured_page, "Confirm & create")
-    assert len(github.posts) == 1
-    assert links(configured_page) == [f"https://github.com/{REPO}/issues/1"]
-
-
-def test_double_confirm_in_two_sessions_gives_one_issue(configured_page, github, tmp_path):
-    other = open_page(tmp_path)  # e.g. a second tab: its own session, same guest + plan + step
-    for at in (configured_page, other):
-        preview(at)
-        click(at, "Confirm & create")
-    assert len(github.posts) == 1
-    assert any("Already exists" in i.value for i in other.info)
-    assert links(other) == links(configured_page) == [f"https://github.com/{REPO}/issues/1"]
-
-
-def test_retry_on_the_page_after_a_timeout_finds_the_issue(configured_page, github, monkeypatch):
-    monkeypatch.setattr(config, "TOOL_TIMEOUT_S", 0.2)
-    github.post_delay = 0.6
-    preview(configured_page)
-    click(configured_page, "Confirm & create")
-    assert any("did not answer in time" in e.value for e in configured_page.error)
-    assert links(configured_page) == []  # the preview stays open for a retry
-
-    assert github.post_done.wait(3)
-    with github_issues._lock_for(KEY):  # the first attempt has finished in the background
-        pass
-    github.post_delay = 0
-    click(configured_page, "Confirm & create")
-    assert len(github.posts) == 1
-    assert any("Already exists" in i.value for i in configured_page.info)
-
-
-def test_401_shows_a_clear_error_on_the_page(configured_page, github):
-    github.status = 401
-    preview(configured_page)
-    click(configured_page, "Confirm & create")
-    [error] = [e.value for e in configured_page.error]
-    assert "GitHub rejected the token (401)" in error and TOKEN not in error
-    assert any("Retrying will not help" in c.value for c in configured_page.caption)
-    assert links(configured_page) == []
-
-
-def test_a_repeated_skill_shares_one_issue(configured_page, github):
-    # The LLM can plan a skill twice: the page must still render (unique widget keys), with one issue per skill
-    repeated = LearningPlan(summary="Three steps.", steps=[step("javascript"), step("git"), step(" Git ")])
-    configured_page.session_state["learning_plan"] = repeated
-    configured_page.run()
-    assert not configured_page.exception, configured_page.exception
-    assert len(create_buttons(configured_page)) == 2
-    assert "Same skill as step 2: its GitHub issue covers this step too." in [
-        c.value for c in configured_page.caption
-    ]
-    assert github.requests == []
-
-
-def test_page_finds_the_issue_of_a_regenerated_translated_plan(configured_page, github, tmp_path):
-    preview(configured_page)
-    click(configured_page, "Confirm & create")
-    assert len(github.posts) == 1
-
-    # New session, plan regenerated in French: the LLM writes "JavaScript (javascript)", other text
-    other = open_page(tmp_path)
-    other.session_state["learning_plan"] = LearningPlan(summary="Plan en français.", steps=[PlanStep(
-        skill="JavaScript (javascript)", why="Toutes les équipes web l'utilisent.", action="Créer une app.",
-        deliverables=["app"], duration_weeks=4, evidence_ad_ids=[918],
-    )])
-    other.run()
-    preview(other)  # same key: the ESCO name from the gap, not the translated step name
-    click(other, "Confirm & create")
-    assert len(github.posts) == 1
-    assert any("Already exists" in i.value for i in other.info)
-
-
-# --- Chat: the agent drafts, the user confirms ---
 
 def plan_context() -> IssueContext:
     return IssueContext(
         target_role=ROLE, occupation=OCCUPATION, steps=tuple(PLAN.steps), gap_skills=("javascript", "git")
     )
-
-
-def propose(skill: str, answer: str = "Please check the preview below and confirm it.") -> list[AIMessage]:
-    """One coach turn: propose_github_issue, then the answer."""
-    call = {"name": "propose_github_issue", "args": {"skill": skill}, "id": f"call_{skill}"}
-    return [AIMessage(content="", tool_calls=[call]), AIMessage(content=answer)]
 
 
 def test_propose_tool_only_drafts(github):
@@ -426,7 +227,7 @@ def test_propose_tool_only_drafts(github):
         without_step = agent.propose_github_issue.invoke({"skill": "docker"})
     finally:
         agent._issue_context.reset(token)
-    # Same title and body as the plan page for this step; the ESCO name from the gap is the key's skill
+    # Same title and body as the learning plan for this step; the ESCO name from the gap is the key's skill
     assert from_plan == {
         "skill": "javascript", "title": "Learn: javascript", "body": issue_body(PLAN.steps[0], ROLE, OCCUPATION),
     }
@@ -441,100 +242,3 @@ def test_agent_has_no_tool_that_creates_issues():
         "Drafts a GitHub issue for a skill. Does not create it; the user must confirm in the UI."
     )
     assert not hasattr(agent, "create_issue") and not hasattr(agent, "create_issue_safely")
-
-
-@pytest.fixture
-def chat(tmp_path, monkeypatch) -> AppTest:
-    """Chat page of a guest with the plan of the plan page; the fake coach proposes an issue in each turn."""
-    monkeypatch.setattr(config, "USERS_DB", tmp_path / "users.db")
-    model = FakeChatModel(messages=iter([*propose("javascript"), *propose("javascript", "Again: check the preview.")]))
-    monkeypatch.setattr(agent, "get_llm", lambda model_id=None: model)
-    at = AppTest.from_file(APP, default_timeout=30)
-    at.session_state["user_api_key"] = "test-key"  # the app needs a key; the fake model never uses it
-    at.session_state["cv_text"] = "Python"
-    at.session_state["target_role"] = ROLE
-    at.run()
-    at.session_state["analysis"] = analysis()
-    at.session_state["learning_plan"] = PLAN.model_copy(deep=True)
-    at.switch_page("ui/chat.py").run()
-    assert not at.exception, at.exception
-    return at
-
-
-def ask(at: AppTest, question: str = "Create a GitHub issue for javascript") -> None:
-    at.chat_input[0].set_value(question).run()
-    assert not at.exception, at.exception
-
-
-def proposals(at: AppTest) -> list[dict]:
-    return [p for m in at.session_state["messages"] for p in m.get("issue_proposals", [])]
-
-
-def confirm_buttons(at: AppTest) -> list:
-    return [b for b in at.button if b.label == "Confirm & create"]
-
-
-def test_chat_shows_the_draft_without_an_api_call(github, chat):
-    ask(chat)
-    [proposal] = proposals(chat)
-    assert proposal["key"] == KEY  # same key as the plan page issue of this step
-    assert chat.text_input(key=f"chat_gh_title_{proposal['id']}").value == "Learn: javascript"
-    assert "## Evidence\nad 918" in chat.text_area(key=f"chat_gh_body_{proposal['id']}").value
-    assert github.requests == []
-
-    # The form survives reruns and the next turn (the draft is part of the answer in the history)
-    chat.run()
-    ask(chat, "And again?")
-    assert len(confirm_buttons(chat)) == 2 and github.requests == []
-
-
-def test_chat_confirm_creates_exactly_one_issue(github, chat):
-    ask(chat)
-    [proposal] = proposals(chat)
-    chat.text_input(key=f"chat_gh_title_{proposal['id']}").set_value("Learn JavaScript basics")
-    click(chat, "Confirm & create")
-
-    [post] = github.posts
-    assert json.loads(post.content)["title"] == "Learn JavaScript basics"  # the corrected title
-    url = f"https://github.com/{REPO}/issues/1"
-    assert any(url in s.value and "created" in s.value for s in chat.success)
-    assert confirm_buttons(chat) == []
-
-    chat.run()  # later reruns: still one issue, the link stays
-    assert len(github.posts) == 1 and any(url in s.value for s in chat.success)
-
-
-def test_chat_double_confirm_gives_one_issue(github, chat):
-    ask(chat)
-    [proposal] = proposals(chat)
-    # The first confirm is still running (guard set by its callback); the second click must not start another
-    chat.session_state["chat_issue_pending"] = {KEY: {"id": proposal["id"], "started": time.time()}}
-    click(chat, "Confirm & create")
-    assert len(github.posts) == 1
-
-    # A second draft of the same skill (next turn) finds the issue instead of creating another
-    ask(chat, "Create it again")
-    click(chat, "Confirm & create")
-    assert len(github.posts) == 1
-    assert any("Already exists" in i.value and f"{REPO}/issues/1" in i.value for i in chat.info)
-
-
-def test_chat_finds_the_issue_of_the_plan_page(github, chat, tmp_path):
-    plan_page = open_page(tmp_path)
-    preview(plan_page)
-    click(plan_page, "Confirm & create")
-    assert len(github.posts) == 1
-
-    ask(chat)
-    click(chat, "Confirm & create")
-    assert len(github.posts) == 1
-    assert any("Already exists" in i.value and f"{REPO}/issues/1" in i.value for i in chat.info)
-
-
-def test_chat_missing_token_drafts_but_disables_confirm(chat, monkeypatch):
-    monkeypatch.setattr(config, "GITHUB_TOKEN", None)
-    ask(chat)
-    assert len(proposals(chat)) == 1  # the tool still drafts
-    [button] = confirm_buttons(chat)
-    assert button.disabled
-    assert any("GitHub issues are off" in i.value for i in chat.info)

@@ -3,17 +3,12 @@ import pytest
 
 from nextrole.integrations.github_issues import IssueDraft
 from nextrole.resilience import tool_error
+from nextrole.tool_summary import result_display, summarize_tool_result
 from nextrole.tools.cv_skills import ExtractedSkills
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_gap import SkillGap
-from nextrole.ui.tool_summary import (
-    ERROR_PREVIEW_CHARS,
-    error_preview,
-    result_display,
-    summarize_tool_result,
-)
 
 LABEL = "Web and multimedia developers"
 
@@ -127,16 +122,3 @@ def test_error_text_summary_says_failed():
     assert summarize_tool_result("compare_with_job_ad", INVOCATION_ERROR) == (
         "→ failed: the tool call was rejected (see Result)"
     )
-
-
-def test_long_error_is_shortened():
-    long_error = INVOCATION_ERROR.replace("'...'", "'" + "Wir suchen eine:n Developer. " * 100 + "'")
-    preview, shortened = error_preview(long_error)
-    assert shortened
-    assert len(preview) <= ERROR_PREVIEW_CHARS
-    assert preview.startswith("Error invoking tool 'compare_with_job_ad'")
-    assert preview.endswith("…")
-
-
-def test_short_error_is_shown_in_full():
-    assert error_preview(INVOCATION_ERROR) == (INVOCATION_ERROR, False)

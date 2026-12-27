@@ -731,3 +731,20 @@ the step.
 **Alternative:** Count usage in the browser. Rejected, because the server knows the tokens of every call, also of failed requests. Storing the simulator choice on the server was rejected: headers need no state and affect only the own request.
 
 **Differences to Streamlit:** No session budget is shown, because the web app's budget is per user and day. A saved learning plan is not created again, so a simulated failure shows only when something has to run.
+
+## Step 70: Remove the Streamlit app
+
+**What:**
+- Deleted `app.py`, the `ui/` package, `.streamlit/config.toml` and the Streamlit `AppTest` tests. The web app is the Next.js frontend with the FastAPI backend.
+- The two parts of `ui/` that the API used moved up: `ui/file_text.py` → `nextrole/file_text.py` and `ui/tool_summary.py` → `nextrole/tool_summary.py`. Pipelines and the scheduler used nothing from the UI.
+- Not moved, because only the UI used them: `split_job_ad_message`, `error_preview` (with their tests) and `EXAMPLE_QUESTIONS` (the frontend has its own list).
+- Tests of logic that still runs stay. Behavior that was only tested through a Streamlit page now has API tests: issue confirmation in the chat, score labels of the sources, the coverage note, a failed or incomplete focused plan and the issue key of a plan step.
+- Dependencies `streamlit`, `altair` and `watchdog` removed.
+
+**Why:** Every page exists in the web app (Steps 57-69), and Step 54 planned to remove Streamlit when the last page had moved.
+
+**Alternative:** Keep Streamlit as a second UI. Rejected, because every change would have to be made and tested twice.
+
+**Differences to Streamlit:** Guests see example data and cannot run an analysis (Step 66).
+
+**Left for later:** Some functions have no caller outside tests now: `users.load_profile`, `users.reset_session`, `limits.check_request` and `check_budget`, `config.SESSION_BUDGET_USD`, `learning_plan.selected_skills` and `overview_rows`.

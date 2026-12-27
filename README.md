@@ -4,7 +4,8 @@
 NextRole is a career-transition assistant for career changers into IT: CV → skills → gap → learning plan with sources.
 
 ![Python](https://img.shields.io/badge/Python-3.12%2B-3776AB?logo=python&logoColor=white)
-![Framework](https://img.shields.io/badge/Framework-Streamlit-FF4B4B?logo=streamlit&logoColor=white)
+![Frontend](https://img.shields.io/badge/Frontend-Next.js-000000?logo=nextdotjs&logoColor=white)
+![Backend](https://img.shields.io/badge/Backend-FastAPI-009688?logo=fastapi&logoColor=white)
 ![LLM](https://img.shields.io/badge/LLM-OpenRouter-6566F1)
 ![RAG](https://img.shields.io/badge/RAG-LangChain%20%2B%20Chroma-1C3C3C?logo=langchain&logoColor=white)
 ![MCP](https://img.shields.io/badge/MCP-server%20%2B%20client-555555)
@@ -29,11 +30,11 @@ It is built for career changers who want to move into IT and need to know what t
 What makes it special: every step shows its evidence or says "no supporting ad", tool results are clickable, and nothing is written to an external system (GitHub) without your approval; CV and questions are sent to the LLM via OpenRouter.
 
 **2-minute demo path:**
-1. Sign in via the sidebar (*Log in / Register*); your saved profile loads, otherwise fill in **Profile** first.
-2. Open **Skill gap & plan** and click **Analyze my profile**.
-3. Select rows in the "Missing" table → **Update plan for selected skills**, or click a bar in the votes chart to compare occupations.
+1. Register or log in on the start page, then fill in **Profile** (CV, skills, target role). **Continue as guest** shows example data only.
+2. Open **Skill gap** and compare your skills; click a bar in the occupation chart to compare with another occupation.
+3. Open **Learning plan** and click **Analyze my profile**. Tick missing skills → **Update plan for selected skills**.
 4. On a plan step, click **Create GitHub issue**, edit the preview, then **Confirm & create**.
-5. Ask the **Chat** *"Show me job ads that fit my profile."* and open the expanders under the answer: **Tool calls** appears when the agent used a tool, **Sources** when it searched job ads or the knowledge base.
+5. Ask the **Chat** *"Show me job ads that fit my profile."* and open the details under the answer: tool calls appear when the agent used a tool, sources when it searched job ads or the knowledge base.
 
 ---
 
@@ -49,8 +50,8 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 | 🏷️ **ESCO skill mapping** | CV skills are mapped to ESCO skill names (one batch embedding call, distance threshold 0.8). |
 | 📊 **Skill gap + coverage check** | An LLM marks required skills already covered by your skills (e.g. "SQL" covers "use query languages") before a deterministic gap calculation. |
 | 🗺️ **Structured learning plan** | Max. 6 steps, each with skill, why, one-sentence action, **deliverables** (checklist), duration in weeks and the supporting `ad_id`s. An **overview table** (Skill · Weeks · Evidence) comes first; a **coverage caption** names missing skills that got no step. |
-| 🎯 **Focused plan** (Oleg 5A) | Select rows in the "Missing" table → **Update plan for selected skills**; **Reset to full plan** goes back. A Python filter keeps only steps for the selected skills; same selection = cached, no second LLM call. |
-| 📈 **Click-to-compare chart** (Oleg 5B) | Click a bar in the occupation votes chart to see your gap against that occupation (no LLM call); **Back to matched occupation** restores it. The plan only changes when you click "Update plan". |
+| 🎯 **Focused plan** (Oleg 5A) | Tick missing skills → **Update plan for selected skills**, or go back to the full plan. A Python filter keeps only steps for the selected skills; same selection = cached, no second LLM call. |
+| 📈 **Click-to-compare chart** (Oleg 5B) | Click a bar in the occupation votes chart to see your gap against that occupation (no LLM call). The plan only changes when you click "Update plan". |
 | 🌍 **Multi-language** | English, Deutsch, Español, Italiano, Français; the knowledge base stays English, answers come in your chosen language. |
 
 **Agent and integrations**
@@ -68,14 +69,14 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 
 | Feature | Description |
 |---|---|
-| ❓ **Help page** | First page: how NextRole works, example questions (also as buttons in an empty chat). |
-| 🤖 **Model choice** | GPT-5 mini (default), Claude Haiku 5.5 or Gemini 3.8 Flash via OpenRouter; optional own API key for the session (never logged or saved). |
-| 💰 **Token usage and cost** | Tokens and cost under every answer and per session in the sidebar. |
-| 🚦 **Rate limit and budget** | 5 requests per minute and a USD 0.50 budget per browser session. |
+| ❓ **Help page** | How NextRole works, example questions (also as buttons in an empty chat). |
+| 🤖 **Model choice** | GPT-5 mini (default), Claude Haiku 5.5 or Gemini 3.8 Flash via OpenRouter; optional own API key, kept in the browser tab (never logged or saved on the server). |
+| 💰 **Token usage and cost** | Tokens and cost under every answer and per login session under the header. |
+| 🚦 **Rate limit and budget** | 5 requests per minute and a USD 0.50 budget per account and UTC day, enforced by the API. |
 | 📤 **Exports** | Chat as JSON / Markdown; learning plan as PDF / CSV / JSON (incl. deliverables and Context7 resources). |
-| 👤 **Accounts and memory** | Optional register / log in; per-user preferences (language, answer length, target role, notes), opt-in saved CV, "My memory" page. Guest mode saves nothing. |
+| 👤 **Accounts and memory** | Register / log in; per-user preferences (language, answer length, target role, notes), opt-in saved CV, "My memory" page. Guest mode shows example data and saves nothing. |
 | 📉 **Analytics dashboard** | Structured events (metadata only) → KPIs, cost per day, latency per step, tool usage, languages, occupations, guard and rate-limit blocks, failures, live updates and RAG quality. |
-| 🩹 **Recovery from failure** (Oleg 11) | Every tool: 30 s timeout, structured error result. Every LLM call: 1 retry, then fallback model. Chat: "Incomplete: <tool> failed" + **Retry**. Plan page: finished steps are kept, **Retry failed steps** resumes. Dev-only failure simulator. |
+| 🩹 **Recovery from failure** (Oleg 11) | Every tool: 30 s timeout, structured error result. Every LLM call: 1 retry, then fallback model. Chat: "Incomplete: <tool> failed" + **Retry**. Learning plan: finished steps are kept, **Retry** resumes. Dev-only failure simulator. |
 | 🛡️ **Security guard** | Empty, too long and typical prompt injection inputs are blocked before any LLM call. |
 | 🔬 **RAG process visualization** | The knowledge base page shows question → detected language → English query → variants → hits, with an A/B and a hybrid checkbox. |
 | ⏱️ **Live progress** | Agent and analysis steps appear live in a status box, each finished analysis step with its duration. |
@@ -86,8 +87,8 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 
 - 🐍 **Python 3.12+**
 - 📦 **uv**: package and environment management (`backend/` with `src/` layout)
-- ⚡ **FastAPI**: API backend in `backend/src/nextrole/api/` (first endpoint: `GET /health`); it will replace the Streamlit pages step by step, with a Next.js frontend in `frontend/` (not created yet)
-- 🎈 **Streamlit**: multi-page UI (`st.navigation`), Altair charts with click selection
+- ⚡ **FastAPI**: API backend in `backend/src/nextrole/api/`, login with a server-side session cookie, live progress as Server-Sent Events
+- ▲ **Next.js** (React, TypeScript, Tailwind CSS): web frontend in `frontend/`
 - 🦜 **LangChain v1**: `create_agent`, tools, middleware, structured output
 - 🔌 **langchain-openai → OpenRouter**: `openai/gpt-5-mini` (default LLM), `anthropic/claude-haiku-5.5` (choice + fallback), `google/gemini-3.8-flash`; `openai/text-embedding-3-small` (embeddings)
 - 🧮 **Chroma** (`langchain-chroma`): local vector store with metadata filters
@@ -99,7 +100,7 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 - 📄 **fpdf2 / pypdf**: PDF export and CV upload
 - 🐼 **pandas**: data prep, statistics, analytics
 - 🧱 **Pydantic**: structured results for every tool
-- 🧪 **pytest** (incl. Streamlit `AppTest`): 367 unit and UI tests
+- 🧪 **pytest** (backend, incl. API tests) and Node's test runner (frontend)
 - 🧹 **Ruff**: linting
 
 ---
@@ -108,11 +109,11 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 
 ```mermaid
 flowchart TD
-    subgraph UI["Streamlit UI · app.py + ui/"]
+    subgraph UI["Next.js frontend · frontend/ → FastAPI · api/"]
         help["Help"]
         profile["Profile"]
         chat["Chat"]
-        plan["Skill gap & plan"]
+        plan["Skill gap · Learning plan"]
         kb["Knowledge base"]
         live["Live updates"]
         memory["My memory (logged in)"]
@@ -120,8 +121,8 @@ flowchart TD
     end
 
     guard["guard.py<br/>input guard"]
-    limits["limits.py<br/>rate limit · budget"]
-    profileCheck["ui/profile.py<br/>CV + target role validation"]
+    limits["user_limits.py<br/>rate limit · daily budget"]
+    profileCheck["profiles.py<br/>CV + target role validation"]
     users[("users.py<br/>SQLite: accounts + memory")]
 
     subgraph AGENT["agent.py · LangChain v1 agent"]
@@ -214,8 +215,10 @@ flowchart TD
 
 | File | Responsibility |
 |---|---|
-| `app.py` | Streamlit entry point: sidebar (log in / register, language, model, API key, usage, dev failure simulator), navigation |
-| `ui/` | Pages: `help.py`, `profile.py` (CV + target role), `chat.py` (agent chat + issue previews), `plan.py` (skill gap, chart, learning plan, Context7, GitHub issues), `knowledge.py` (KB info + search), `updates.py` (live updates + schedule), `memory.py` (My memory), `analytics.py` |
+| `api/` | FastAPI app (`main.py`) and one router per area: auth, profile, skill gap, learning plan and its steps, chat, memory, knowledge, live updates, analytics, limits, AI choice, simulator, progress stream |
+| `chat_turn.py` / `chat_history.py` | One chat turn around the agent (profile prefix, sources, issue drafts); the stored history per user |
+| `learning_plans.py` / `profiles.py` / `sessions.py` | Stored learning plan, profile and login sessions per user |
+| `file_text.py` / `tool_summary.py` | Text of uploaded files and the job ad message; one summary line per tool call |
 | `agent.py` | LangChain v1 agent with 9 tools (3 in job ad turns); `run_chat` (CLI) and `run_chat_stream` (live UI events) |
 | `analysis.py` | Fixed analysis pipeline with step timing, partial results and resume; occupation comparison for the chart |
 | `tools/` | Domain tools: CV skills, ESCO mapping, occupation requirements, skill coverage, skill gap, job search, learning plan |
@@ -227,7 +230,7 @@ flowchart TD
 | `runtime.py` | Per-session model, API key and user as context variables (reach the agent's tool threads) |
 | `users.py` | SQLite accounts (bcrypt) and per-user memory |
 | `monitoring.py` / `analytics.py` | Rotating log, token/cost tracker, structured events; pure aggregations for the Analytics page |
-| `limits.py` | Rate limit and session budget |
+| `user_limits.py` / `limits.py` | Rate limit and daily budget per account; shared rate limit check |
 | `guard.py` | Input guard: empty, length and prompt injection checks |
 | `export.py` | Chat and plan exports (JSON, Markdown, CSV, PDF) |
 | `prompts.py` | All system prompts (skill extraction, query translation, career coach, coverage, learning plan) |
@@ -241,8 +244,8 @@ Every LLM call keeps the roles separate:
 | Role | Content | Where |
 |---|---|---|
 | `system` | Instructions and rules (from `prompts.py`), plus validated user preferences marked as user data | `agent.py` → `create_agent(system_prompt=build_system_prompt(...))` |
-| `user` | The user's question; the CV only in the first user message, never in the system prompt | `ui/chat.py` (chat history) |
-| `assistant` | The agent's answers, stored in the chat history for follow-up questions | `ui/chat.py` |
+| `user` | The user's question; the CV only in the first user message, never in the system prompt | `chat_turn.py` |
+| `assistant` | The agent's answers, stored in the chat history for follow-up questions | `chat_turn.py`, `chat_history.py` |
 | `tool` | Tool results (`ToolMessage`), which the agent reads before it answers | `agent.py` |
 
 Single LLM calls (skill extraction, query translation, coverage check, learning plan, Context7) always use a separate `SystemMessage` and `HumanMessage`.
@@ -251,28 +254,35 @@ Single LLM calls (skill extraction, query translation, coverage check, learning 
 
 ## 🚀 Getting Started
 
-The repo is a monorepo: the Python code is in `backend/` (Streamlit app and FastAPI); `docs/` and this README are at the root. Run every command below from `backend/`.
+The repo is a monorepo: the Python code and the API are in `backend/`, the web app is in `frontend/`; `docs/` and this README are at the root. Run the `uv` commands from `backend/` and the `npm` commands from `frontend/`. You need [uv](https://docs.astral.sh/uv/) and Node.js 22.18 or newer.
 
 ### 1. Install dependencies
 
 ```bash
 cd backend
 uv sync
+cd ../frontend
+npm install
 ```
 
 ### 2. Configure `.env`
 
 ```bash
-cp .env.example .env
+cp backend/.env.example backend/.env
+cp frontend/.env.local.example frontend/.env.local   # URL of the API
 ```
+
+The variables of `backend/.env`:
 
 | Variable | Required? | What it does |
 |---|---|---|
-| `OPENROUTER_API_KEY` | Yes (or enter a key in the sidebar) | LLM and embedding calls via OpenRouter. Without any key, every page except Help and Analytics shows an error. |
+| `OPENROUTER_API_KEY` | Yes (or each user enters a key under *AI settings*) | LLM and embedding calls via OpenRouter. Without any key, actions that need the LLM answer with a clear error. |
 | `CONTEXT7_API_KEY` | Optional | Sent as a header to Context7 for higher rate limits; Context7 also works without it. |
 | `GITHUB_TOKEN` | Optional | Fine-grained token for creating learning plan issues (see below). |
 | `GITHUB_REPO` | Optional | Target repository as `owner/name`. |
-| `NEXTROLE_DEV` | Optional, not in `.env.example` | `NEXTROLE_DEV=1` shows the failure simulator in the sidebar (developer only). |
+| `NEXTROLE_COOKIE_SECURE` | Set to `1` behind HTTPS | The login cookie is then only sent over HTTPS. |
+| `NEXTROLE_REGISTRATION_CLOSED` | Optional | `1` closes registration; login keeps working. |
+| `NEXTROLE_DEV` | Optional, not in `.env.example` | `NEXTROLE_DEV=1` shows the failure simulator under *AI settings* (developer only). |
 
 The app works without the optional keys: without `GITHUB_TOKEN` / `GITHUB_REPO` the "Create GitHub issue" and "Confirm & create" buttons are disabled with a hint, everything else works.
 
@@ -297,14 +307,16 @@ uv run python -m nextrole.pipeline.live_update        # optional: live ads from 
 
 ### 4. Start the app
 
-```bash
-uv run streamlit run src/nextrole/app.py
-```
-
-Optional, the FastAPI backend (health check at http://localhost:8000/health):
+The API, from `backend/` (health check at http://localhost:8000/health):
 
 ```bash
 uv run uvicorn nextrole.api.main:app --reload
+```
+
+The web app, from `frontend/` in a second terminal:
+
+```bash
+npm run dev
 ```
 
 Optional, for scheduled live updates (set the schedule on the *Live updates* page first):
@@ -321,17 +333,16 @@ uv run python -m nextrole.mcp_server
 
 ### 5. Open in the browser
 
-http://localhost:8501
+http://localhost:3000 (use `localhost`, not `127.0.0.1`: the API allows only this origin, and the login cookie is not sent otherwise)
 
-### 6. Sign up / sign in (optional)
+### 6. Sign up / sign in
 
-- Without an account you are a **guest**: everything works, nothing is saved.
-- **Register:** sidebar → *Log in / Register* → choose **Register** → username (3-30 characters: letters, digits,
-  `.`, `_`, `-`), password (at least 8 characters, max. 72 bytes), repeat the password → **Register**. You are logged
-  in right away.
-- **Log in:** same expander → **Log in**. A failed login always shows the same message; max. 5 attempts per minute
-  per session.
-- The login lives in the Streamlit session: **a browser refresh logs you out** (no cookie).
+- **Continue as guest** shows fixed example data on Profile, Skill gap, Learning plan and Chat; nothing is saved.
+- **Register:** username (3-30 characters: letters, digits, `.`, `_`, `-`), password (at least 8 characters,
+  max. 72 bytes), repeat the password. You are logged in right away.
+- **Log in:** a failed login always shows the same message; login and register share a limit of 5 attempts per
+  minute per client IP.
+- The login is an HttpOnly session cookie that lasts 7 days.
 
 ---
 
@@ -340,7 +351,7 @@ http://localhost:8501
 Run from `backend/`:
 
 ```bash
-uv run pytest                                            # 367 unit + UI tests (AppTest), no API calls
+uv run pytest                                            # unit + API tests, no API calls
 uvx ruff check .                                         # lint the whole repo
 uv run python -m nextrole.evaluation.failure_check       # recovery tests, no API calls -> docs/failure-tests.md
 uv run python -m nextrole.evaluation.rag_eval            # A/B/C RAG evaluation (LLM calls) -> docs/rag-evaluation.md
@@ -350,7 +361,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 ```
 
 `rag_eval` needs `job_postings_full` (`ingest --only-full`). External services are mocked in the tests
-(fake chat model, `httpx.MockTransport` for GitHub).
+(fake chat model, `httpx.MockTransport` for GitHub). The frontend checks run from `frontend/`: `npm test` and `npm run lint`.
 
 ---
 
@@ -389,35 +400,35 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 | Knowledge base for the domain | `pipeline/`, `backend/data/chroma_db/` | 5 collections from 1,248 IT job ads + live ads |
 | Retrieval with embeddings, chunking, similarity search | `pipeline/ingest.py`, `rag/retriever.py`, `rag/hybrid.py` | Chunking 1000/200, full ads, vector + hybrid search; [RAG evaluation](docs/rag-evaluation.md) |
 | Query translation + structured retrieval | `rag/query_translation.py`, `tools/job_search.py` | Translation + 3 variants; `esco_label` metadata filter; [language tests](docs/language-tests.md) 5/5 |
-| At least 3 tool calls | `agent.py`, `tools/` | 9 agent tools of different types: LLM extraction (`extract_skills`), retrieval (`map_to_esco`, `search_job_postings`), Python calculation (`compute_skill_gap`), external API (Arbeitnow live ads); every call shown in the chat ("Tool calls" expander). GitHub and Context7 integrations run on the plan page |
+| At least 3 tool calls | `agent.py`, `tools/` | 9 agent tools of different types: LLM extraction (`extract_skills`), retrieval (`map_to_esco`, `search_job_postings`), Python calculation (`compute_skill_gap`), external API (Arbeitnow live ads); every call shown in the chat ("Tool calls" details). GitHub and Context7 integrations run on the learning plan page |
 | Domain specialisation + prompts | `prompts.py` | Career coach, skill extraction, coverage and learning plan prompts |
-| Message roles (system / user / assistant / tool) | `prompts.py`, `agent.py`, `ui/chat.py`, `tools/` | System prompt as `system`, user input as `user`, model answers as `assistant`, tool results as `tool` messages; single LLM calls in `tools/` use `SystemMessage` + `HumanMessage`; see section "Message roles" |
-| Context-aware answers | `agent.py`, `ui/chat.py` | Chat history is sent with every request, so follow-up questions work (e.g. "and how long will that take?") |
+| Message roles (system / user / assistant / tool) | `prompts.py`, `agent.py`, `chat_turn.py`, `tools/` | System prompt as `system`, user input as `user`, model answers as `assistant`, tool results as `tool` messages; single LLM calls in `tools/` use `SystemMessage` + `HumanMessage`; see section "Message roles" |
+| Context-aware answers | `agent.py`, `chat_turn.py` | Chat history is sent with every request, so follow-up questions work (e.g. "and how long will that take?") |
 | Security measures for the domain | `guard.py`, `limits.py`, `prompts.py`, `users.py` | [Security tests](docs/security-tests.md) 7/7, rate limit + budget, bcrypt, privacy note |
 | LangChain + OpenRouter | `tools/cv_skills.py` (`get_llm`), `rag/retriever.py` | `ChatOpenAI` / `OpenAIEmbeddings` with OpenRouter base URL |
-| Error handling | `resilience.py`, all tools, UI pages | Timeouts, structured tool errors, retry + fallback model; [failure tests](docs/failure-tests.md) 7/7 |
-| Input validation | `guard.py`, `ui/profile.py`, `users.py`, `mcp_server.py` | Chat/search guard, CV and role checks, credential rules; unit tests in `tests/` |
+| Error handling | `resilience.py`, all tools, `api/` | Timeouts, structured tool errors, retry + fallback model; [failure tests](docs/failure-tests.md) 7/7 |
+| Input validation | `guard.py`, `profiles.py`, `users.py`, `mcp_server.py` | Chat/search guard, CV and role checks, credential rules; unit tests in `tests/` |
 | Structured responses | `tools/`, `tools/learning_plan.py` | Pydantic results; plan with overview table, deliverables, evidence |
-| Intuitive UI | `app.py`, `ui/` | 8 pages (Help first), example question buttons, sidebar language and model |
-| Context and sources | `ui/chat.py`, `ui/plan.py` | "Sources" expanders with `ad_id` (or live URL), label, score, snippet |
-| Tool call results | `ui/chat.py` | "Tool calls" expander with name, args and result |
-| Progress indicators | `ui/chat.py`, `ui/plan.py`, `ui/knowledge.py` | Live `st.status` steps with durations, `st.spinner` |
+| Intuitive UI | `frontend/` | Next.js pages with a header (language, AI settings, light/dark), example question buttons, guest mode |
+| Context and sources | `chat_turn.py`, `frontend/` | Sources with `ad_id` (or live URL), label, score, snippet |
+| Tool call results | `tool_summary.py`, `frontend/` | Tool calls with name, summary, args and result |
+| Progress indicators | `api/progress.py`, `frontend/` | Live steps with durations over Server-Sent Events |
 
 | Optional task | Level | Status | Where to see it |
 |---|---|---|---|
-| E1 · Conversation history | Easy | ✅ | Chat history in the session; chat export (sidebar) |
+| E1 · Conversation history | Easy | ✅ | Chat history stored per account; chat export |
 | E2 · Visualisation of RAG process | Easy | ✅ | Knowledge base page: numbered RAG steps |
 | E3 · Source citations in responses | Easy | ✅ | Chat cites `ad_id`s / live links; plan steps list evidence ads |
 | E4 · Interactive help | Easy | ✅ | Help page + example question buttons |
-| M1 · Multiple LLM models | Medium | ✅ | Sidebar "Model" (3 OpenRouter models) |
+| M1 · Multiple LLM models | Medium | ✅ | "AI settings" in the header (3 OpenRouter models) |
 | M2 · Real-time data | Medium | ✅ | Live updates page (Arbeitnow) |
 | M3 · Protect against prompt injection | Medium | ✅ | `guard.py` + system prompt rules + security tests |
 | M4 · Memory / user accounts | Medium | ✅ | Log in / Register, My memory page |
-| M5 · Token usage and cost display | Medium | ✅ | Under each answer + sidebar "Usage this session" |
-| M6 · Visualisation of tool call results | Medium | ✅ | Skill gap metrics, clickable votes chart, selectable tables, plan cards; in the chat, tool calls appear live in a status box ("✓ extract_skills done") and as a readable summary under each answer (e.g. "→ 5 job ads retrieved") |
-| M7 · Export (PDF, CSV, JSON) | Medium | ✅ | Plan page download buttons; chat export |
+| M5 · Token usage and cost display | Medium | ✅ | Under each answer + "Usage this session" under the header |
+| M6 · Visualisation of tool call results | Medium | ✅ | Skill gap lists, clickable votes chart, skill checkboxes, plan cards; in the chat, tool calls appear live while they run and as a readable summary under each answer (e.g. "→ 5 job ads retrieved") |
+| M7 · Export (PDF, CSV, JSON) | Medium | ✅ | Learning plan download buttons; chat export |
 | M8 · Remote MCP integration | Medium | ✅ | Context7 on the plan page ([docs/mcp.md](docs/mcp.md)) |
-| M9 · Rate limiting / budget | Medium | ✅ | 5 requests/min, USD 0.50 per session |
+| M9 · Rate limiting / budget | Medium | ✅ | 5 requests/min, USD 0.50 per account and day |
 | M10 · Logging and monitoring | Medium | ✅ | `backend/logs/nextrole.log`, `backend/logs/events.jsonl` |
 | H1 · Hybrid search | Hard | ✅ | Knowledge base checkbox, chat `search_knowledge` |
 | H2 · A/B test | Hard | ✅ | Knowledge base "Compare chunking A/B"; [RAG evaluation](docs/rag-evaluation.md) |
@@ -445,10 +456,10 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 
 ## 👤 Accounts & memory
 
-- **Guest mode** works without an account; nothing is saved.
-- **Register / log in** in the sidebar (see [Getting Started](#6-sign-up--sign-in-optional)). Passwords are stored only
+- **Guest mode** shows example data without an account; nothing is saved.
+- **Register / log in** on the start page (see [Getting Started](#6-sign-up--sign-in)). Passwords are stored only
   as bcrypt hashes in `backend/data/users.db` (SQLite, created on first use). A failed login always shows the same message,
-  whether the user exists or not; login attempts are limited per session. Logging out clears the whole session.
+  whether the user exists or not; login attempts are limited per client IP. Logging out ends the session on the server.
 - **Memory across sessions** (per user, applied after login): `language`, `answer_length` (short | detailed),
   `target_role` and `note`. They go into the coach's system prompt as a "User preferences" block, marked as user data,
   not instructions; the applied preferences are shown under each answer.
@@ -456,8 +467,9 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
   answers"*, tool `remember_preference`, shown in the tool calls); the profile page can remember your target role, and
   your CV **only with the opt-in "Remember my CV"**.
 - **My memory** page (logged in): see, edit and delete each item, or **Delete all my data** (incl. the saved CV).
-- Rate limit and budget stay per browser session, also when logged in.
-- GitHub issue keys use a hash of the user id (guests share the key "guest").
+- The profile skills, the learning plan and the chat history are stored per account too; **Delete all my data** removes them.
+- Rate limit and daily budget are counted per account.
+- GitHub issue keys use a hash of the user id.
 
 > **Privacy:** everything is stored locally in `backend/data/users.db` (not in git, `*.db` is ignored), never sent anywhere
 > except that preferences and the CV are part of the prompt sent to the LLM via OpenRouter when you use the chat or
@@ -476,12 +488,12 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 | CV as data | Prompt + message roles | Instructions hidden in the CV (CV only in the user message; only length-checked, max. 20,000 chars) |
 | Structured output | Pydantic | Injected text changing the output format |
 | No invented URLs | Prompt + post-filter | Invented URLs and course names; `ad_id`s and covered skills not in the input are removed |
-| Rate limit + budget (`limits.py`) | Per session | Cost abuse: 5 requests/min, USD 0.50 budget; login attempts limited |
+| Rate limit + budget (`user_limits.py`) | Per account | Cost abuse: 5 requests/min, USD 0.50 per day; login attempts limited per IP |
 | Accounts (`users.py`) | bcrypt, same error message, per-user queries | Password leaks, user enumeration, reading another user's memory |
 | Human-in-the-loop for GitHub | No create tool for the agent; preview + confirm | An LLM creating issues on its own; duplicates (idempotency key) |
-| Secrets | `.env`, header only | `OPENROUTER_API_KEY`, own session key and `GITHUB_TOKEN` are never logged |
+| Secrets | `.env`, header only | `OPENROUTER_API_KEY`, a user's own key and `GITHUB_TOKEN` are never logged |
 | MCP server input | `guard.check_user_input` on every text input | Injection or oversized input from an MCP client |
-| Privacy note | UI | CV kept in the browser session; saved only with opt-in; sent to the LLM (via OpenRouter) only for analysis and chat |
+| Privacy note | UI | CV stored only with opt-in; sent to the LLM (via OpenRouter) only for analysis and chat |
 
 Test report: [docs/security-tests.md](docs/security-tests.md)
 
@@ -492,13 +504,13 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **ESCO names differ from CV words:** "SQL" did not match "use query languages", so the gap listed SQL as missing → added an LLM coverage check before the gap calculation.
 - **"AI Engineer" is not an ISCO occupation:** searching the occupations collection gave a wrong match → the occupation is chosen by majority vote over the top 20 job ad hits.
 - **Chroma always returns a hit:** without a threshold, "FastAPI" became "Swift" → CV skills map to ESCO only if the distance is ≤ 0.8.
-- **Speed:** an analysis takes some time, mostly two LLM calls (coverage check and learning plan); the duration of each step is shown live, and the same profile again is instant within the session.
+- **Speed:** an analysis takes some time, mostly two LLM calls (coverage check and learning plan); the duration of each step is shown live, and a saved plan is shown again without a new call.
 - **Synthetic data:** JobSet ads are generated, so skill shares are indicative, not real market statistics.
 - **Generation leftovers in JobSet:** some ads start with "Here is a rewritten job description..."; one ad contained only that line (removed by the 200-char minimum), others remain.
 - **Placeholders in JobSet:** some ads contain template placeholders like "[Insert Salary]" (6 ads), "[Insert Date]" or "[Insert Location]".
 - **ESCO lists marketing skills for "Web and multimedia developers":** e.g. "social media marketing techniques" and "plan digital marketing" appear in many of its ads, so they can show up in a web developer's gap.
 - **The live digest matches by role, not by seniority:** new live ads are matched to the target role by vector distance (≤ 1.25); there is no seniority filter, so a junior gets senior ads too.
-- **The scheduler worker needs a second terminal:** scheduled live updates run only while `uv run python -m nextrole.pipeline.scheduler` runs next to the app.
+- **The scheduler worker needs its own terminal:** scheduled live updates run only while `uv run python -m nextrole.pipeline.scheduler` runs next to the app.
 - **Regex guard:** it only catches known patterns; new phrasings rely on the system prompt layer.
 - **Hybrid search is not always better:** it helps keyword queries ("SAP R3", "PHP") but had lower context recall for natural-language questions (0.50 vs. 0.75) → analysis and plan keep vector search.
 - **Arbeitnow promo line:** Arbeitnow appends a rotating promo line, so every ad looked "updated" → content hash over normalized title, company, location and description without the promo line.
@@ -506,37 +518,28 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Evidence per role, not per skill:** job ads are retrieved for the target role, not for each skill, so many plan steps honestly show "no supporting ad".
 - **CV skill extraction is not fully deterministic:** two analyses of the same CV can extract slightly different skills.
 - **Max. 6 plan steps:** a full plan can leave missing skills out; the coverage caption names them.
-- **Login is lost on browser refresh:** the login lives in the Streamlit session (no cookie).
 - **GitHub idempotency key must not depend on LLM output:** the first key used plan content, so a regenerated plan would have created a duplicate → key = user + target role + ESCO skill name only.
-- **Rate limit and budget are per browser session:** both are stored in the Streamlit session, so a new browser session starts at zero. A real fix needs server-side storage.
-- **Some dependencies point the wrong way:** `tools/occupation.py` and `tools/job_search.py` import helpers from the pipeline scripts (`parse_skills`, `strip_html`), and the shared LLM client (`get_llm`, `invoke_structured`) lives in `tools/cv_skills.py`. Moving them to a shared module would make the dependencies cleaner.
+- **The limits are per account:** anyone who can register a new account gets a new budget. The login limit and the per-user locks live in memory, so they are per API process.
 - **The RAG evaluation is small and judges itself:** it uses only 8 questions, and the same model answers and judges. Strategy A (full ads) was chosen for answer quality (context precision 0.94, context recall 0.75), although its top-1 hit rate is lower (0.50 vs. 0.62 for chunks). The language tests ran on the chunked collection `job_postings`, not on `job_postings_full`, which the agent uses.
-- **Large plan page, full CV in every chat turn:** `ui/plan.py` has about 700 lines (analysis, chart, plan, Context7 and GitHub issues in one page), and the chat sends the whole CV with every turn, which costs tokens.
+- **Full CV in every chat turn:** the chat sends the whole CV with every turn, which costs tokens.
 - **Context7 suggestions can be off-topic** (for example clang-uml, a C++ tool, for object-oriented modelling), because an LLM maps the skill to a library. That is why the user chooses and confirms the library before "Add to plan".
 - **Job ad extraction depends on the LLM:** which skills are extracted from an ad, and how they are named, can vary between runs.
 - **No image-only PDFs or screenshots for job ads:** the chat reads text from PDF and TXT files only; a scanned PDF or a screenshot has no text to read.
-- **The job ad result stays in the chat:** it is not used on the Skill gap & plan page, so there is no learning plan for a specific ad yet.
+- **No learning plan for a specific job ad yet:** the job ad comparison is not used for the learning plan.
 - **Strict coverage in the job ad comparison misses related skills.** Only the same skill, a direct synonym or an abbreviation counts. In the final test, "CI" and "GitHub Actions" did not count as "CI/CD", "Jest" and "Cypress" not as "test automation", and a React portfolio does not count as "application development". Next step: semantic matching with embeddings.
-- **An uploaded job ad stays active for all following chat questions.** After a PDF upload, the agent uses the job ad path (tool gating, 3 tools) even for unrelated questions. The user has to remove the file or use "Clear chat". Next step: a visible "Job ad active" badge with a remove button.
-
 ---
 
 ## 🔭 Next Steps
 
 - Oleg's challenges 1, 2, 6 and 9
 - Evidence per skill: search job ads for each plan step instead of only for the role
-- Persistent login (secure cookie / token) so a refresh keeps you signed in
 - Larger RAG test set and a second judge model
 - More stable skill extraction (e.g. reuse the extracted skills of the same CV; gpt-5-mini accepts no temperature setting)
 - Filter JobSet generation leftovers ("Here is a rewritten job description...") in data prep
-- Store rate limit and budget server-side (e.g. in SQLite per user or IP), so a new browser session does not reset them
-- Move `get_llm` / `invoke_structured` into a shared `llm.py`, and `parse_skills` / `strip_html` out of the pipeline scripts into a shared module, so tools no longer import scripts
 - Re-run the language tests on `job_postings_full`, the collection the agent uses
-- Split `ui/plan.py` by moving the Context7 and GitHub issue parts into their own modules
 - Send the CV only in the first chat turn and reuse the extracted skills and skill gap afterwards, to save tokens
-- Use a compared job ad on the Skill gap & plan page (gap and learning plan for that specific ad)
+- A learning plan for a specific job ad
 - Read job ads from screenshots and image-only PDFs with a vision model
-- v2 · FastAPI backend + Next.js frontend (the AI logic is already separate from the UI)
 
 ---
 
@@ -544,7 +547,7 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 
 | File | Content |
 |---|---|
-| [docs/decisions.md](docs/decisions.md) | Decision log: what, why, alternative and lesson for each step (Steps 1-43) |
+| [docs/decisions.md](docs/decisions.md) | Decision log: what, why, alternative and lesson for each step |
 | [docs/mcp.md](docs/mcp.md) | Own MCP server (tools, run, connect in Claude Code, demo) and the Context7 remote MCP workflow |
 | [docs/rag-evaluation.md](docs/rag-evaluation.md) | RAG evaluation: full ads (A) vs. chunks (B) vs. hybrid (C), metrics and decision |
 | [docs/rag-testset.json](docs/rag-testset.json) | The 8 test questions with reference skills used by `rag_eval.py` |

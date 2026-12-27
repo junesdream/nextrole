@@ -1,18 +1,15 @@
-"""Focus the learning plan on selected missing skills: selection -> plan input -> plan_cache (no API calls)."""
+"""Focus the learning plan on selected missing skills: selection -> plan input -> plan (no API calls)."""
 import csv
 import io
 import json
-from pathlib import Path
 
 import pandas as pd
 import pytest
 from pydantic import BaseModel
 from pypdf import PdfReader
-from streamlit.testing.v1 import AppTest
 
-from nextrole import analysis as analysis_module
 from nextrole import config
-from nextrole.analysis import AnalysisProgress, AnalysisResult, compare_occupation
+from nextrole.analysis import AnalysisResult, compare_occupation
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
 from nextrole.tools import learning_plan
 from nextrole.tools.cv_skills import ExtractedSkills
@@ -34,14 +31,10 @@ from nextrole.tools.learning_plan import (
     step_deliverables,
     unplanned_skills,
 )
-from nextrole.tools.occupation import (
-    OccupationRequirements,
-    requirements_for_occupation,
-)
+from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import SkillCoverage
 from nextrole.tools.skill_gap import SkillGap
 
-APP = str(Path(__file__).resolve().parents[1] / "src" / "nextrole" / "app.py")
 ROLE = "Web developer"
 MISSING = ["javascript", "html", "css", "git"]
 OPTIONAL = [f"optional {i}" for i in range(MAX_OPTIONAL + 5)]
@@ -148,7 +141,7 @@ def test_create_learning_plan_sends_only_the_focus(llm):
 # --- Focused plan: only the selected skills (LLM answers checked in Python) ---
 
 class Recorder:
-    """Stands in for the nextrole logger (it does not propagate to pytest's log capture once the app ran)."""
+    """Stands in for the nextrole logger (it does not propagate to pytest's log capture once logging is set up)."""
 
     def __init__(self):
         self.warnings: list[str] = []
@@ -259,106 +252,6 @@ def test_only_the_first_six_selected_skills_are_planned():
     assert len(plan_input(analysis, chosen)["missing_required"]) == MAX_FOCUS_SKILLS
 
 
-# --- Page: buttons, plan_cache, errors ---
-
-@pytest.fixture
-def page(tmp_path, monkeypatch, llm):
-    """Skill gap & plan page with a finished analysis and full plan in the session."""
-    monkeypatch.setattr(config, "USERS_DB", tmp_path / "users.db")
-    at = AppTest.from_file(APP, default_timeout=30)
-    at.session_state["user_api_key"] = "test-key"  # the app needs a key; the fake LLM never uses it
-    at.session_state["cv_text"] = "Python"
-    at.session_state["target_role"] = ROLE
-    at.run()
-    analysis = make_analysis()
-    full = fake_plan(MISSING)
-    language = at.session_state["language"]
-    at.session_state["analysis"] = analysis
-    at.session_state["learning_plan"] = full
-    at.session_state["analysis_profile"] = ("Python", ROLE, language, at.session_state["model"])
-    at.session_state["plan_cache"] = {("Python", ROLE, language, ()): full}
-    at.switch_page("ui/plan.py").run()
-    assert not at.exception, at.exception
-    return at
-
-
-def button(at: AppTest, label: str):
-    return next(b for b in at.button if b.label == label)
-
-
-def select(at: AppTest, rows: list[int]) -> None:
-    at.session_state["missing_select"] = {"selection": {"rows": rows, "columns": [], "cells": []}}
-    at.run()
-
-
-def summary(at: AppTest) -> str:
-    return at.session_state["learning_plan"].summary
-
-
-def test_update_button_is_disabled_without_a_selection(page):
-    assert "Select skills to focus your plan on" in [c.value for c in page.caption]
-    assert button(page, "Update plan for selected skills").disabled
-    assert button(page, "Reset to full plan").disabled  # the full plan is shown
-
-
-def test_same_selection_makes_only_one_llm_call(page, llm):
-    select(page, [3, 2])
-    button(page, "Update plan for selected skills").click().run()
-    assert summary(page) == "Plan for css, git"
-    assert page.session_state["plan_focus"] == ("css", "git")
-    assert [d["missing_required"] for d in llm] == [["css", "git"]]
-
-    button(page, "Update plan for selected skills").click().run()
-    assert len(llm) == 1  # same selection: from plan_cache
-
-    # Back to the full plan: also from the cache
-    button(page, "Reset to full plan").click().run()
-    assert summary(page) == "Plan for " + ", ".join(MISSING)
-    assert page.session_state["plan_focus"] == () and len(llm) == 1
-    assert not page.exception, page.exception
-
-
-def test_failed_update_keeps_the_plan_and_can_be_retried(page, llm, monkeypatch):
-    def unavailable(schema, messages, run_config, step):
-        raise RuntimeError("LLM down")
-
-    working = learning_plan.invoke_structured
-    monkeypatch.setattr(learning_plan, "invoke_structured", unavailable)
-    select(page, [0])
-    button(page, "Update plan for selected skills").click().run()
-
-    assert summary(page) == "Plan for " + ", ".join(MISSING)  # old plan unchanged
-    assert page.session_state["plan_error"]["retryable"] is True
-    assert any("could not be updated" in w.value for w in page.warning)
-    assert ("Python", ROLE, page.session_state["language"], ("javascript",)) not in page.session_state["plan_cache"]
-
-    monkeypatch.setattr(learning_plan, "invoke_structured", working)
-    button(page, "Retry plan update").click().run()
-    assert summary(page) == "Plan for javascript"
-    assert page.session_state["plan_error"] is None
-    assert not any("could not be updated" in w.value for w in page.warning)
-
-
-def test_page_names_a_selected_skill_without_step(page, answer):
-    answer(["javascript", "data visualization"])  # html left out, one extra skill
-    select(page, [0, 1])
-    button(page, "Update plan for selected skills").click().run()
-    assert [s.skill for s in page.session_state["learning_plan"].steps] == ["javascript"]
-    assert "The plan has no step for these selected skills: html" in [w.value for w in page.warning]
-
-
-def test_page_says_only_six_skills_are_planned(page):
-    missing = [f"skill {i}" for i in range(8)]
-    page.session_state["analysis"] = make_analysis(missing)
-    select(page, [7, 0, 1, 2, 3, 4, 5])
-    assert (
-        "7 skills selected: only the first 6 (gap priority order) are planned: "
-        "skill 0, skill 1, skill 2, skill 3, skill 4, skill 5"
-    ) in [c.value for c in page.caption]
-    select(page, [0, 1])
-    assert not any("are planned" in c.value for c in page.caption)
-
-
 # --- Structured steps: deliverables, overview table, exports ---
 
 DELIVERABLES = ["GitHub repo with README", "deployed demo page"]
@@ -374,8 +267,7 @@ def structured_plan() -> LearningPlan:
 
 
 class OldPlanStep(BaseModel):
-    """PlanStep as cached before deliverables existed: after a code reload, plan_cache still holds
-    instances of the old classes (no deliverables attribute at all)."""
+    """PlanStep as it was before deliverables existed (no deliverables attribute at all)."""
 
     skill: str
     why: str
@@ -469,66 +361,7 @@ def test_exports_of_an_old_cached_plan_do_not_crash():
     assert plan_to_pdf(plan, analysis).startswith(b"%PDF")
 
 
-def test_page_shows_overview_and_deliverables(page):
-    page.session_state["learning_plan"] = structured_plan()
-    page.run()
-    assert not page.exception, page.exception
-    overview = next(df.value for df in page.dataframe if list(df.value.columns) == ["Skill", "Weeks", "Evidence"])
-    assert overview.to_dict("records") == overview_rows(structured_plan())
-    markdown = [m.value for m in page.markdown]
-    assert "**Deliverables:**\n- GitHub repo with README\n- deployed demo page" in markdown
-    captions = [c.value for c in page.caption]
-    assert "Evidence: ad 918, ad 1020" in captions and f"Evidence: {NO_EVIDENCE}" in captions
-
-
-def test_page_shows_an_old_cached_plan(page):
-    page.session_state["learning_plan"] = old_plan()
-    page.run()
-    assert not page.exception, page.exception
-    assert not any(m.value.startswith("**Deliverables:**") for m in page.markdown)
-
-
-# --- Full plan: "N of M missing skills" caption ---
-
-def coverage_captions(at: AppTest) -> list[str]:
-    return [c.value for c in at.caption if c.value.startswith("This plan covers")]
-
-
-def show_plan(at: AppTest, plan: LearningPlan, focus: tuple[str, ...] = ()) -> None:
-    at.session_state["learning_plan"] = plan
-    at.session_state["plan_focus"] = focus
-    at.run()
-    assert not at.exception, at.exception
-
-
-def test_full_plan_names_the_skills_it_does_not_cover(page):
-    show_plan(page, fake_plan(["html", "javascript"]))
-    assert coverage_captions(page) == [
-        ("This plan covers 2 of 4 missing skills (max. 6 steps). Not planned: css, git. "
-        "Select them in the Missing table to plan them.")
-    ]
-
-
-def test_translated_step_names_count_as_planned(page):
-    # Full plan in another language: "Translated name (ESCO name)"
-    show_plan(page, fake_plan(["JavaScript (javascript)", "HTML (html)", "Feuilles de style (CSS)"]))
-    assert coverage_captions(page) == [
-        ("This plan covers 3 of 4 missing skills (max. 6 steps). Not planned: git. "
-        "Select them in the Missing table to plan them.")
-    ]
-
-
-def test_no_coverage_caption_when_every_missing_skill_is_planned(page):
-    show_plan(page, fake_plan(["git", *MISSING, "nice to have skill"]))
-    assert coverage_captions(page) == []
-
-
-def test_no_coverage_caption_for_a_focused_plan(page):
-    show_plan(page, fake_plan(["css"]), focus=("css",))
-    assert coverage_captions(page) == []
-
-
-# --- Votes chart: compare the skills with another occupation (no LLM, no API call) ---
+# --- Compare the skills with another occupation (no LLM, no API call) ---
 
 MATCHED = "Web and multimedia developers"
 OTHER = "Software developers"
@@ -546,19 +379,6 @@ def jobset(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "JOBSET_CSV", path)
     monkeypatch.setattr(config, "REQUIRED_SKILL_SHARE", 0.5)
     return path
-
-
-@pytest.fixture
-def requirement_calls(monkeypatch) -> list[str]:
-    """Counts the occupation lookups of compare_occupation (to check the session cache)."""
-    calls: list[str] = []
-
-    def counted(label, query, votes):
-        calls.append(label)
-        return requirements_for_occupation(label, query, votes)
-
-    monkeypatch.setattr(analysis_module, "requirements_for_occupation", counted)
-    return calls
 
 
 def comparable_analysis() -> AnalysisResult:
@@ -588,121 +408,3 @@ def test_compare_occupation_gives_the_gap_of_that_occupation(jobset):
 def test_unknown_occupation_is_an_error(jobset):
     with pytest.raises(ValueError, match="No ads found"):
         compare_occupation(comparable_analysis(), "Astronauts")
-
-
-@pytest.fixture
-def chart_page(page, jobset):
-    page.session_state["analysis"] = comparable_analysis()
-    page.run()
-    assert not page.exception, page.exception
-    return page
-
-
-def click_bar(at: AppTest, occupation: str) -> None:
-    key = f"votes_select_{at.session_state.get('votes_chart_version') or 0}"
-    at.session_state[key] = {"selection": {"occupation": [{"Occupation": occupation}]}}
-    at.run()
-    assert not at.exception, at.exception
-
-
-def subheaders(at: AppTest) -> list[str]:
-    return [h.value for h in at.subheader]
-
-
-def metric(at: AppTest, label: str) -> str:
-    return next(m.value for m in at.metric if m.label == label)
-
-
-def table(at: AppTest, key: str) -> list[str]:
-    return next(df.value["Skill"].tolist() for df in at.dataframe if df.key == key)
-
-
-def test_click_shows_the_gap_of_the_clicked_occupation(chart_page, requirement_calls):
-    assert "Click a bar to compare your skills with another occupation" in [c.value for c in chart_page.caption]
-    click_bar(chart_page, OTHER)
-    assert f"Compared with: {OTHER} (selected)" in subheaders(chart_page)
-    assert metric(chart_page, "Missing (required)") == "1"
-    assert metric(chart_page, "Skills you have") == "1"
-    assert metric(chart_page, "Occupation match") == "25%"
-    match = next(m for m in chart_page.metric if m.label == "Occupation match")
-    assert match.help == "4 of 16 search hits for your target role belong to this occupation"
-    assert table(chart_page, f"missing_select:{OTHER}") == ["java"]
-    assert requirement_calls == [OTHER]
-
-
-def test_clicking_the_matched_occupation_shows_the_original_gap(chart_page, requirement_calls):
-    click_bar(chart_page, MATCHED)
-    assert not any(h.startswith("Compared with") for h in subheaders(chart_page))
-    assert table(chart_page, "missing_select") == MISSING
-    assert requirement_calls == []
-
-
-def test_back_button_restores_the_matched_gap(chart_page):
-    click_bar(chart_page, OTHER)
-    button(chart_page, "Back to matched occupation").click().run()
-    assert not chart_page.exception, chart_page.exception
-    assert not any(h.startswith("Compared with") for h in subheaders(chart_page))
-    assert metric(chart_page, "Missing (required)") == str(len(MISSING))
-    assert table(chart_page, "missing_select") == MISSING
-    assert not any(b.label == "Back to matched occupation" for b in chart_page.button)
-
-
-def test_second_click_uses_the_cache(chart_page, requirement_calls):
-    click_bar(chart_page, OTHER)
-    chart_page.run()  # any rerun with the bar still selected
-    button(chart_page, "Back to matched occupation").click().run()
-    click_bar(chart_page, OTHER)
-    assert f"Compared with: {OTHER} (selected)" in subheaders(chart_page)
-    assert requirement_calls == [OTHER]  # computed once per occupation
-    assert set(chart_page.session_state["occupation_cache"]) == {OTHER}
-
-
-def test_click_does_not_change_the_plan(chart_page, llm):
-    before = chart_page.session_state["learning_plan"]
-    click_bar(chart_page, OTHER)
-    assert chart_page.session_state["learning_plan"] == before and llm == []
-    assert f"Plan for: {MATCHED} (matched occupation)" in [c.value for c in chart_page.caption]
-
-
-def test_update_plan_uses_the_shown_gap(chart_page, llm):
-    click_bar(chart_page, OTHER)
-    chart_page.session_state[f"missing_select:{OTHER}"] = {"selection": {"rows": [0], "columns": [], "cells": []}}
-    chart_page.run()
-    button(chart_page, "Update plan for selected skills").click().run()
-    assert not chart_page.exception, chart_page.exception
-
-    assert [d["missing_required"] for d in llm] == [["java"]]
-    assert llm[0]["occupation"] == OTHER
-    assert summary(chart_page) == "Plan for java"
-    assert chart_page.session_state["plan_occupation"] == OTHER
-    assert f"Plan for: {OTHER} (selected in the chart)" in [c.value for c in chart_page.caption]
-    key = ("Python", ROLE, chart_page.session_state["language"], ("java",), OTHER)
-    assert key in chart_page.session_state["plan_cache"]  # cached per occupation
-
-    # Back in the matched view, the plan still names the occupation it was made for
-    button(chart_page, "Back to matched occupation").click().run()
-    assert summary(chart_page) == "Plan for java"
-    assert f"Plan for: {OTHER} (selected in the chart)" in [c.value for c in chart_page.caption]
-
-
-def test_new_analysis_clears_the_selection_and_the_cache(chart_page, llm):
-    # Saved analysis + plan: "Analyze my profile" runs without any LLM call
-    language = chart_page.session_state["language"]
-    chart_page.session_state["analysis_cache"] = {
-        ("Python", ROLE): AnalysisProgress(**comparable_analysis().model_dump()),
-    }
-    click_bar(chart_page, OTHER)
-    chart_page.session_state[f"missing_select:{OTHER}"] = {"selection": {"rows": [0], "columns": [], "cells": []}}
-    chart_page.run()
-    assert chart_page.session_state["occupation_cache"]
-
-    button(chart_page, "Analyze my profile").click().run()
-    assert not chart_page.exception, chart_page.exception
-    assert "occupation_cache" not in chart_page.session_state
-    assert not any(h.startswith("Compared with") for h in subheaders(chart_page))
-    assert table(chart_page, "missing_select") == MISSING
-    assert chart_page.session_state["plan_occupation"] == MATCHED
-    assert chart_page.session_state["plan_cache"][("Python", ROLE, language, ())] == (
-        chart_page.session_state["learning_plan"]
-    )
-    assert llm == []

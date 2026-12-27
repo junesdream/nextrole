@@ -19,7 +19,7 @@ from nextrole.rag.query_translation import multi_query_search
 from nextrole.resilience import hide_error_messages
 from nextrole.text_utils import shorten_preview
 
-# As in ui/knowledge.py (a Streamlit page cannot be imported without running it)
+# The collections shown on the knowledge base page
 COLLECTIONS = [
     config.COLLECTION_JOBS,
     config.COLLECTION_JOBS_FULL,

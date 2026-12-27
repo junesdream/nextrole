@@ -7,9 +7,11 @@ import { useState } from "react";
 import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { setGuest, useGuest } from "@/lib/guest";
 
 export function AccountNav() {
   const { user, refresh } = useAuth();
+  const guest = useGuest();
   const router = useRouter();
   const [error, setError] = useState("");
 
@@ -30,6 +32,17 @@ export function AccountNav() {
   if (user === null) {
     return (
       <div className="flex items-center gap-1">
+        {guest && (
+          <Button
+            variant="outline"
+            onClick={() => {
+              router.push("/");
+              setGuest(false);
+            }}
+          >
+            Exit guest
+          </Button>
+        )}
         <Link
           href="/login"
           className={buttonVariants({

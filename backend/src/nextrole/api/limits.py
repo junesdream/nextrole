@@ -10,9 +10,10 @@ from pydantic import BaseModel
 from nextrole import config, sessions, user_limits
 from nextrole.api.auth import get_current_user
 from nextrole.monitoring import log_event, update_event_context
-from nextrole.runtime import use_session
+from nextrole.runtime import has_api_key, use_session
 
 router = APIRouter(tags=["usage"])
+NO_API_KEY = "This action needs a paid AI service, and no OpenRouter API key is configured on the server."
 
 CurrentUser = Annotated[sessions.SessionUser, Depends(get_current_user)]
 
@@ -24,12 +25,14 @@ class Usage(BaseModel):
 
 
 async def limit_user(user: CurrentUser) -> user_limits.UserUsageTracker:
-    """Dependency for LLM endpoints: 401 without login, 429 if a limit is reached.
+    """Dependency for LLM endpoints: 401 without login, 503 without API key, 429 if a limit is reached.
 
     Returns the tracker of the user; pass it as a callback to every LLM call.
     async, because context variables set in a sync dependency do not reach the endpoint.
     """
     use_session(None, None, user.id)  # events get the user hash
+    if not has_api_key():
+        raise HTTPException(503, NO_API_KEY)  # does not count as a request
     blocked = await run_in_threadpool(user_limits.check_and_record_request, user.id)
     if blocked:
         reason, wait = blocked

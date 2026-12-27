@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import { api, ApiError, type User } from "@/lib/api";
+import { setGuest } from "@/lib/guest";
 import { languageStore } from "@/lib/language";
 import { syncLanguage } from "@/lib/language-rules";
 import { memoryApi } from "@/lib/memory-api";
@@ -36,12 +37,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback((next: User) => {
     latest.current += 1;
+    setGuest(false); // a login ends guest mode
     setUser(next);
     setError("");
   }, []);
 
   const applyUser = useCallback((id: number, me: User) => {
     if (id !== latest.current) return;
+    setGuest(false);
     setUser(me);
     setError("");
   }, []);

@@ -670,3 +670,17 @@ the step.
 **Alternative:** Keep the session role in the browser and send it with every request. Rejected, because every endpoint would have to accept and check it.
 
 **Learned:** What Streamlit's session did by itself (keeping a value, forgetting it for the next user) has to be built on purpose, on the server and in `localStorage`.
+
+## Step 66: Guest mode with example data, closed registration, start without API key
+
+**What:**
+- "Continue as guest" on the start page. Profile, Skill gap, Learning plan and Chat then show fixed, invented data (`frontend/src/lib/example-data.ts`), labelled "Example" and read-only. Guest mode is only a flag in the browser tab (`sessionStorage`): no account, no cookie, no request to these endpoints. A login ends it.
+- `NEXTROLE_REGISTRATION_CLOSED=1` closes registration in the API (403) and in Streamlit. Default: open. Login is unchanged.
+- Without `OPENROUTER_API_KEY` the API starts, and endpoints that call an LLM answer 503 with a clear message before the request is counted.
+- Found on the way: the public live update status showed target roles that can come from a user's profile. Without a login it now has no roles, digests or error texts, and changing the schedule needs a login (this replaces the access rule of Step 64).
+
+**Why:** Visitors can see what the app does without an account, without cost and without access to anyone's data. A public server needs a way to stop new accounts.
+
+**Alternative:** A shared demo account or guest endpoints. Rejected, because a demo account stores data that every visitor shares, and guest endpoints add public code for data that never changes. Guest mode in Streamlit lets guests run the real analysis; that was not copied, because it costs money and needs a key.
+
+**Learned:** "Public" endpoints need a second look once logged-in users write to shared files.

@@ -1,17 +1,19 @@
 """Live updates: fetch live ads from Arbeitnow, schedule updates, run history and digest.
 
-Access as in the Streamlit page (ui/updates.py): status and schedule are open to guests, and the schedule
-and history are shared by everyone. A manual run embeds new ads (API cost), so it needs a login and uses
-the per-user limits.
+The schedule and history are shared by all users. Their target role can come from a user's profile, so
+without a login the status is shown without roles, digests and error texts, and the schedule cannot be
+changed. A manual run embeds new ads (API cost), so it needs a login and uses the per-user limits.
 """
 import threading
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
-from nextrole import config, profiles
+from nextrole import config, profiles, sessions
+from nextrole.api.auth import get_optional_user
 from nextrole.api.knowledge import require_api_key
 from nextrole.api.limits import CurrentUser, limit_user
 from nextrole.guard import check_user_input
@@ -59,13 +61,23 @@ def _status() -> LiveStatus:
     )
 
 
+def _public(status: LiveStatus) -> LiveStatus:
+    """Without anything that can come from a user: roles, digests and error texts (they can quote the role)."""
+    runs = [
+        run.model_copy(update={"target_role": "", "digest": [], "errors": ["Log in to see details."] if run.errors else []})
+        for run in status.runs
+    ]
+    schedule = status.schedule.model_copy(update={"target_role": ""})
+    return status.model_copy(update={"schedule": schedule, "runs": runs})
+
+
 @router.get("")
-def get_status() -> LiveStatus:
-    return _status()
+def get_status(user: Annotated[sessions.SessionUser | None, Depends(get_optional_user)]) -> LiveStatus:
+    return _status() if user else _public(_status())
 
 
 @router.put("/schedule")
-def save_schedule(body: Schedule) -> LiveStatus:
+def save_schedule(body: Schedule, user: CurrentUser) -> LiveStatus:
     if body.interval_minutes not in config.SCHEDULE_INTERVALS:
         raise HTTPException(400, "Unsupported interval.")
     role = body.target_role.strip()
@@ -78,7 +90,7 @@ def save_schedule(body: Schedule) -> LiveStatus:
 
 
 @router.delete("/schedule")
-def cancel_schedule() -> LiveStatus:
+def cancel_schedule(user: CurrentUser) -> LiveStatus:
     """Turn scheduled updates off and clear interval and target role."""
     scheduler.save_schedule(Schedule())
     return _status()

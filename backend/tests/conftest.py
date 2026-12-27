@@ -10,3 +10,9 @@ def events_file(tmp_path, monkeypatch):
     path = tmp_path / "events.jsonl"
     monkeypatch.setattr(config, "EVENTS_FILE", path)
     return path
+
+
+@pytest.fixture(autouse=True)
+def fake_api_key(monkeypatch):
+    """Tests never call the API and do not depend on a .env; tests of the missing key set None."""
+    monkeypatch.setattr(config, "OPENROUTER_API_KEY", "test-key")

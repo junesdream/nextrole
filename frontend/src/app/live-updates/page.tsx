@@ -37,7 +37,7 @@ function Worker({ status }: { status: LiveStatus }) {
   );
 }
 
-// Public: guests see status and schedule, "Update now" needs a login
+// Public: without a login the status has no roles or digests, and nothing can be changed
 export default function LiveUpdatesPage() {
   const {
     loggedIn, status, profileRole, record, busy, error, notice,
@@ -96,10 +96,16 @@ export default function LiveUpdatesPage() {
               key={JSON.stringify(status.schedule)}
               status={status}
               profileRole={profileRole}
-              busy={busy}
+              busy={busy || !loggedIn}
               onSave={saveSchedule}
               onCancel={cancelSchedule}
             />
+            {!loggedIn && (
+              <p className="text-muted-foreground">
+                Log in to change the schedule and to see target roles and
+                digests.
+              </p>
+            )}
             <Worker status={status} />
           </section>
 

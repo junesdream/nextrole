@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useLayoutEffect, useState, type SubmitEvent } from "react";
 
 import { useAuth } from "@/components/auth-provider";
@@ -14,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { setGuest } from "@/lib/guest";
 
 export type AuthMode = "login" | "register";
 
@@ -25,6 +27,12 @@ export function AuthCard({ mode }: { mode: AuthMode }) {
   const [repeat, setRepeat] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const router = useRouter();
+
+  function continueAsGuest() {
+    setGuest(true);
+    router.push("/profile");
+  }
 
   // Next.js keeps a left page alive (hidden), so clear the passwords on leave
   useLayoutEffect(() => {
@@ -104,6 +112,12 @@ export function AuthCard({ mode }: { mode: AuthMode }) {
             ? "Already have an account? Log in"
             : "No account yet? Register"}
         </Link>
+        <Button variant="outline" size="lg" onClick={continueAsGuest} className="mt-4 w-full">
+          Continue as guest
+        </Button>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Look around with invented example data. No account needed.
+        </p>
       </CardContent>
     </Card>
   );

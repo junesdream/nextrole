@@ -71,6 +71,11 @@ def get_current_user(token: SessionToken = None) -> sessions.SessionUser:
     return user
 
 
+def get_optional_user(token: SessionToken = None) -> sessions.SessionUser | None:
+    """Dependency for public endpoints that show less without a login."""
+    return sessions.get_user(token) if token else None
+
+
 def _cookie_options() -> dict:
     return {"path": "/", "httponly": True, "samesite": "lax", "secure": config.COOKIE_SECURE}
 
@@ -91,6 +96,8 @@ def _start_session(response: Response, user: users.User, old_token: str | None) 
 def register(credentials: Credentials, response: Response, token: SessionToken = None) -> users.User:
     try:
         user = users.register(credentials.username, credentials.password)
+    except users.RegistrationClosed as e:
+        raise HTTPException(403, str(e)) from None
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     return _start_session(response, user, token)

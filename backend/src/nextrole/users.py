@@ -107,8 +107,14 @@ def _validate_credentials(username: str, password: str) -> None:
         raise ValueError("Password is too long (max 72 bytes).")
 
 
+class RegistrationClosed(ValueError):
+    """config.REGISTRATION_CLOSED is on."""
+
+
 def register(username: str, password: str) -> User:
     """Create an account. Raises ValueError with a message for the UI."""
+    if config.REGISTRATION_CLOSED:
+        raise RegistrationClosed("Registration is closed on this server.")
     username = username.strip()
     _validate_credentials(username, password)
     password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("ascii")

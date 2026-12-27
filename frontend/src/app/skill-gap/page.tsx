@@ -1,19 +1,13 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-
-import { useAuth } from "@/components/auth-provider";
+import { AccountPage } from "@/components/guest/account-page";
+import { ExampleSkillGap } from "@/components/guest/example-views";
 import { SkillGapView } from "@/components/skill-gap/skill-gap-view";
 
 export default function SkillGapPage() {
-  const router = useRouter();
-  const { user } = useAuth();
-
-  useEffect(() => {
-    if (user === null) router.replace("/login");
-  }, [user, router]);
-
-  if (!user) return <p className="text-muted-foreground">Loading…</p>;
-  return <SkillGapView key={user.id} />;
+  return (
+    <AccountPage example={<ExampleSkillGap />}>
+      {(user) => <SkillGapView key={user.id} />}
+    </AccountPage>
+  );
 }

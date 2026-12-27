@@ -140,6 +140,8 @@ MAX_NOTE_CHARS = 1000   # all notes together (one "note" item, new notes are app
 SESSION_DAYS = 7  # a session expires this long after login
 SESSION_COOKIE = "nextrole_session"
 COOKIE_SECURE = os.getenv("NEXTROLE_COOKIE_SECURE") == "1"  # set to 1 behind HTTPS; off for localhost
+# Set to 1 to stop new accounts (API and Streamlit); login keeps working. Default: open
+REGISTRATION_CLOSED = os.getenv("NEXTROLE_REGISTRATION_CLOSED") == "1"
 
 # --- Resilience (resilience.py) ---
 DEV_MODE = os.getenv("NEXTROLE_DEV") == "1"  # shows the failure simulator in the sidebar

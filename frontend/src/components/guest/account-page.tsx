@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from "react";
 
 import { useAuth } from "@/components/auth-provider";
 import type { User } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
 import { useGuest } from "@/lib/guest";
 
 type Props = {
@@ -19,7 +20,7 @@ export function AccountPage({ example, children }: Props) {
   const guest = useGuest();
 
   useEffect(() => {
-    if (user === null && !guest) router.replace("/login");
+    if (user === null && !guest) router.replace(DEMO ? "/" : "/login");
   }, [user, guest, router]);
 
   if (user) return children(user);

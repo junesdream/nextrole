@@ -13,6 +13,7 @@ import {
 
 import { aiStore } from "@/lib/ai";
 import { api, ApiError, type User } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
 import { setGuest } from "@/lib/guest";
 import { languageStore } from "@/lib/language";
 import { syncLanguage } from "@/lib/language-rules";
@@ -31,7 +32,9 @@ const AuthContext = createContext<Auth | null>(null);
 // One login state for the header and the pages
 export function AuthProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const [user, setUser] = useState<User | null | undefined>(undefined);
+  const [user, setUser] = useState<User | null | undefined>(
+    DEMO ? null : undefined, // the demo has no sessions
+  );
   const [error, setError] = useState("");
   // Only the newest answer counts, so an old check cannot undo a login
   const latest = useRef(0);
@@ -65,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refresh = useCallback(() => {
+    if (DEMO) return Promise.resolve();
     const id = ++latest.current;
     return api.me().then(
       (me) => applyUser(id, me),
@@ -74,6 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Check the session again on every page change
   useEffect(() => {
+    if (DEMO) return;
     const id = ++latest.current;
     api.me().then(
       (me) => applyUser(id, me),

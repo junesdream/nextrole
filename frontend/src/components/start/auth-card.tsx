@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { api } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
 import { setGuest } from "@/lib/guest";
 
 export type AuthMode = "login" | "register";
@@ -59,6 +60,17 @@ export function AuthCard({ mode }: { mode: AuthMode }) {
       setError(e instanceof Error ? e.message : "Something went wrong.");
       setPending(false);
     }
+  }
+
+  if (DEMO) {
+    return (
+      <div className="w-full max-w-sm">
+        <Button size="lg" onClick={continueAsGuest} className="w-full">
+          Continue as guest
+        </Button>
+        <p className="mt-2 text-xs text-muted-foreground">Online demo with example data</p>
+      </div>
+    );
   }
 
   const title = isRegister ? "Register" : "Log in";

@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { aiStore } from "@/lib/ai";
 import { api } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
 import { setGuest, useGuest } from "@/lib/guest";
 
 export function AccountNav() {
@@ -45,18 +46,22 @@ export function AccountNav() {
             Exit guest
           </Button>
         )}
-        <Link
-          href="/login"
-          className={buttonVariants({
-            variant: "ghost",
-            className: "text-primary hover:text-primary",
-          })}
-        >
-          Log in
-        </Link>
-        <Link href="/login?mode=register" className={buttonVariants()}>
-          Register
-        </Link>
+        {!DEMO && (
+          <>
+            <Link
+              href="/login"
+              className={buttonVariants({
+                variant: "ghost",
+                className: "text-primary hover:text-primary",
+              })}
+            >
+              Log in
+            </Link>
+            <Link href="/login?mode=register" className={buttonVariants()}>
+              Register
+            </Link>
+          </>
+        )}
       </div>
     );
   }

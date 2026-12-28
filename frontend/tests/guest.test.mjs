@@ -53,6 +53,6 @@ test("the example views cannot call the API", () => {
   assert.equal(views.length, 2);
   for (const name of views) {
     const source = readFileSync(new URL(name, folder), "utf8");
-    assert.doesNotMatch(source, /fetch\(|@\/lib\/(?!example-data)/, name);
+    assert.doesNotMatch(source, /fetch\(|@\/lib\/(?!example-data|demo")/, name);
   }
 });

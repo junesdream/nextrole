@@ -2,6 +2,8 @@
 // need a login handle that themselves.
 import Link from "next/link";
 
+import { BACKEND_PAGES, DEMO } from "@/lib/demo";
+
 const LINKS = [
   { href: "/profile", label: "Profile" },
   { href: "/skill-gap", label: "Skill gap" },
@@ -11,7 +13,7 @@ const LINKS = [
   { href: "/knowledge-base", label: "Knowledge base" },
   { href: "/live-updates", label: "Live updates" },
   { href: "/analytics", label: "Analytics" },
-];
+].filter((link) => !DEMO || !BACKEND_PAGES.includes(link.href));
 
 export function MainNav() {
   return (

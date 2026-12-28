@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { Card, CardContent } from "@/components/ui/card";
+import { BACKEND_PAGES, DEMO } from "@/lib/demo";
 import { EXAMPLE_QUESTIONS } from "@/lib/examples";
 import { LANGUAGES } from "@/lib/languages";
 
@@ -59,11 +60,11 @@ export default function HelpPage() {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">How it works</h2>
         <p className="text-muted-foreground">
-          These pages need an account; log in or register first. The knowledge
-          base and live updates pages can be read without one (searching and
-          updating need a login), analytics needs a login.
+          {DEMO
+            ? "This online demo shows these pages with example data."
+            : "These pages need an account; log in or register first. The knowledge base and live updates pages can be read without one (searching and updating need a login), analytics needs a login."}
         </p>
-        {PAGES.map((page) => (
+        {PAGES.filter((page) => !DEMO || !BACKEND_PAGES.includes(page.href)).map((page) => (
           <Card key={page.href} size="sm">
             <CardContent>
               <h3 className="font-medium">

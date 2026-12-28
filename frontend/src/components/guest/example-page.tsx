@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DEMO } from "@/lib/demo";
 
 export function ExamplePage({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -18,11 +19,16 @@ export function ExamplePage({ title, children }: { title: string; children: Reac
           </span>
         </h1>
         <p className="mt-1 text-muted-foreground">
-          Invented data, read-only. Nothing is sent or saved.{" "}
-          <Link href="/login" className="text-primary underline">
-            Log in
-          </Link>{" "}
-          to use your own.
+          Invented data, read-only. Nothing is sent or saved.
+          {!DEMO && (
+            <>
+              {" "}
+              <Link href="/login" className="text-primary underline">
+                Log in
+              </Link>{" "}
+              to use your own.
+            </>
+          )}
         </p>
       </div>
       {children}

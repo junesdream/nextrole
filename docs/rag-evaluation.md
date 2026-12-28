@@ -84,27 +84,32 @@ Why (interpretation): a full ad contains its whole skill list in one document, w
 
 ## Decision
 
-_Kept from an earlier run: check it against the numbers above._
+**The numbers show no clear winner.** The current setup is kept; it is a judgement about which metric matters
+for this app, not a proven result.
 
 - **Agent and Skill gap & plan use A (full ads):** `config.COLLECTION_JOBS_AGENT = COLLECTION_JOBS_FULL`.
   This covers `search_job_postings`, `search_knowledge` and the majority vote in `get_occupation_requirements`.
-  Reason: A has clearly higher context_precision (0.94 vs. 0.70) and context_recall (0.75 vs. 0.49),
-  so the LLM gets more of the skills it needs from 4 results; with full ads every ad counts as exactly one vote.
+  Reason: context_recall matters most here, because a required skill that is not retrieved cannot reach the LLM.
+  A recalls much more than B (0.54 vs. 0.26). With full ads every ad also counts as exactly one vote.
+- **What speaks against it:** B has slightly higher context_precision (0.94 vs. 0.92), is faster (7.7 s vs. 8.3 s)
+  and ties A on hit_rate (0.54). A is ahead of B on faithfulness (0.93 vs. 0.90) and answer_relevancy
+  (0.66 vs. 0.61).
+- **Recall is low for every strategy** (at most 0.54), so A is the better option here, not a good one.
 - **Knowledge base search keeps B (chunks 1000/200, collection `job_postings`) as the default collection**,
-  searched with hybrid search by default (see "Hybrid search (C)" below), with the "Compare chunking A/B"
-  checkbox to show A and B side by side.
-- **Trade-off:** B had the better top-1 hit_rate (0.62 vs. 0.50) and slightly higher faithfulness (0.96 vs. 0.94).
-  With 8 questions, one question is 12.5 points, so the hit_rate difference is one question.
+  searched with hybrid search by default, with the "Compare chunking A/B" checkbox to show A and B side by side.
+  Hybrid search on chunks was not measured (C uses full ads).
+- With 28 questions, one question is about 3.6 points. The hit_rate difference between A and C (0.54 vs. 0.50)
+  is one question.
 - Sources and the learning plan still show ad_id, occupation and a snippet (first 300 chars of the ad).
 
 ### Hybrid search (C)
 
 | where | search | reason |
 |---|---|---|
-| Chat tool `search_knowledge` | hybrid (C), `USE_HYBRID_FOR_KNOWLEDGE = True` | Users often ask with keywords (tools, technologies) that BM25 matches exactly. C had the best answer_relevancy (0.65), faithfulness (0.97) and latency (11.0 s), with context_precision close to A (0.86 vs. 0.94). |
+| Chat tool `search_knowledge` | hybrid (C), `USE_HYBRID_FOR_KNOWLEDGE = True` | Users often ask with keywords (tools, technologies) that BM25 matches exactly; this test set has no such keyword queries. C has the best answer_relevancy (0.69) and ties B on context_precision (0.94), but has the lowest faithfulness (0.89) and hit_rate (0.50) and is the slowest (8.7 s). |
 | Knowledge base page | hybrid by default (checkbox "Hybrid search (BM25 + vector)") | Same keyword queries as the chat; the checkbox switches back to vector search, and each hit list shows which method was used. |
-| Analysis and learning plan (`search_job_postings`) | vector (A), `USE_HYBRID_FOR_ANALYSIS = False` | C has much lower context_recall (0.50 vs. 0.75), so fewer of the required skills reach the LLM. |
-| Occupation vote (`get_occupation_requirements`) | vector (A), `USE_HYBRID_FOR_ANALYSIS = False` | No gain in hit_rate (0.50 for both); the vote decides the whole skill gap, so it keeps the better-tested vector search. |
+| Analysis and learning plan (`search_job_postings`) | vector (A), `USE_HYBRID_FOR_ANALYSIS = False` | C has slightly lower context_recall (0.49 vs. 0.54). The gap is small and differs by language: A leads in English (0.55 vs. 0.43), C in German (0.56 vs. 0.53). |
+| Occupation vote (`get_occupation_requirements`) | vector (A), `USE_HYBRID_FOR_ANALYSIS = False` | C does not improve hit_rate (0.50 vs. 0.54). |
 
 ## Limitations
 

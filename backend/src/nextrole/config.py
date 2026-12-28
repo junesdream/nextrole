@@ -57,12 +57,13 @@ SUPPORTED_LANGUAGES = {
 CHROMA_DIR = PROJECT_ROOT / "data" / "chroma_db"
 COLLECTION_JOBS = "job_postings"
 COLLECTION_JOBS_FULL = "job_postings_full"  # 1 ad = 1 document (A/B test vs. chunks)
-# Job ads for agent and analysis: full ads (A) won on context precision/recall,
-# see docs/rag-evaluation.md ("Decision"). The knowledge base page keeps chunks (B) as default.
+# Job ads for agent and analysis: full ads (A). The evaluation shows no clear winner; A is kept for
+# its higher context recall than chunks, see docs/rag-evaluation.md ("Decision").
+# The knowledge base page keeps chunks (B) as default.
 COLLECTION_JOBS_AGENT = COLLECTION_JOBS_FULL
 # Hybrid = BM25 + vector search merged with RRF (rag/hybrid.py); score is then RRF (bigger = better)
 USE_HYBRID_FOR_KNOWLEDGE = True   # chat tool search_knowledge + knowledge base page (keyword queries)
-USE_HYBRID_FOR_ANALYSIS = False   # analysis, plan, occupation vote; see docs/rag-evaluation.md (lower recall)
+USE_HYBRID_FOR_ANALYSIS = False   # analysis, plan, occupation vote; slightly lower recall (docs/rag-evaluation.md)
 # Label for job ad scores in plan page and PDF export (analysis results)
 SCORE_LABEL = "RRF score" if USE_HYBRID_FOR_ANALYSIS else "distance"
 COLLECTION_LIVE = "live_postings"  # live ads from Arbeitnow (pipeline/live_update.py), separate from JobSet
@@ -83,7 +84,8 @@ ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance 
 
 # --- Semantic skill matching (tools/skill_match.py) ---
 # A user skill counts for a required skill with another name if the cosine similarity of their
-# embeddings is at least this. Start value, not measured: run evaluation/skill_match_eval.py
+# embeddings is at least this. Measured on 40 pairs: precision 0.75, recall 0.45 (3 false matches,
+# 11 missed), see docs/skill-match-evaluation.md (evaluation/skill_match_eval.py)
 SKILL_MATCH_MIN_SIMILARITY = 0.70
 EMBEDDING_CACHE_DB = PROJECT_ROOT / "data" / "embedding_cache.db"  # *.db is in .gitignore
 

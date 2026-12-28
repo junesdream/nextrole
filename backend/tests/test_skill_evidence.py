@@ -19,6 +19,7 @@ from nextrole.tools.skill_evidence import (
     Mentions,
     find_evidence,
     keyword_evidence,
+    mentioned_skills,
     search_evidence,
 )
 from nextrole.tools.skill_gap import SkillGap
@@ -133,6 +134,29 @@ def test_free_search_does_not_claim_that_there_is_no_ad(search, llm):
     assert search["searched"] == [] and llm["inputs"] == []
 
 
+def test_mentioned_skills_are_sorted_by_ads_without_api_calls(search, llm, monkeypatch):
+    many = {i: Ad("We use Git. Git daily.", set()) for i in range(5)}
+    many[5] = Ad("Docker and Python (both).", set())
+    many[6] = Ad("You write python.", {"abap"})  # listed by the dataset, but not named in the text
+    monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: many)
+
+    found = mentioned_skills(["abap", "docker", "python (computer programming)", "git"], "Web")
+
+    # Every ad counts once; "python" in lowercase does not count for the name with a qualifier
+    assert [(m.skill, m.ad_count) for m in found] == [("git", 5), ("docker", 1), ("python (computer programming)", 1)]
+    assert search["searched"] == [] and llm["inputs"] == []
+
+
+@pytest.mark.parametrize("skill, text, count", [
+    ("java", "We use JavaScript.", 0),
+    ("technical drawings", "You read Technical\ndrawings.", 1),
+    ("c++", "C++ and C#.", 1),
+])
+def test_mentioned_skills_match_whole_words(monkeypatch, skill, text, count):
+    monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: {5: Ad(text, set())})
+    assert sum(m.ad_count for m in mentioned_skills([skill], "Web")) == count
+
+
 def test_failed_check_is_an_error_not_no_ad(search, monkeypatch):
     def broken(*args):
         raise openai.APIConnectionError(request=httpx.Request("POST", config.OPENROUTER_BASE_URL))
@@ -153,6 +177,7 @@ def test_nothing_missing_reads_nothing(monkeypatch):
     monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: pytest.fail("read"))
     evidence, jobs = search_evidence([], "Web", "Web developer")
     assert evidence == [] and jobs.hits == [] and keyword_evidence([], "Web") == []
+    assert mentioned_skills([], "Web") == []
 
 
 def test_candidates_use_one_embedding_call_and_both_searches(monkeypatch):

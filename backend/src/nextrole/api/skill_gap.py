@@ -23,7 +23,11 @@ from nextrole.tools.job_ad import JobAdComparison, check_ad_text, compare_with_j
 from nextrole.tools.job_search import JobHit
 from nextrole.tools.occupation import match_hits
 from nextrole.tools.skill_coverage import CoveredSkill
-from nextrole.tools.skill_evidence import SkillEvidence
+from nextrole.tools.skill_evidence import (
+    MentionedSkill,
+    SkillEvidence,
+    mentioned_skills,
+)
 from nextrole.tools.skill_match import MatchedSkill
 
 router = APIRouter(tags=["skill gap"])
@@ -43,6 +47,7 @@ class OccupationGap(BaseModel):
     have: list[str]
     missing: list[str]
     optional_missing: list[str]
+    optional_mentioned: list[MentionedSkill] = []  # those in optional_missing that ads name, most ads first
     matches: list[MatchedSkill] = []  # which user skill matched which skill in have
     evidence: list[SkillEvidence] = []  # job ads per skill in missing
 
@@ -71,6 +76,8 @@ def _occupation_gap(result: AnalysisResult) -> OccupationGap:
         ad_count=occupation.ad_count,
         matches=[m for m in result.matches if m.required_skill.strip().lower() in have],
         evidence=result.evidence,
+        # Counted here, not stored in the analysis: free, and saved learning plans get it too
+        optional_mentioned=mentioned_skills(result.gap.optional_missing, occupation.occupation),
         **result.gap.model_dump(),
     )
 

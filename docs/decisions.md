@@ -785,3 +785,16 @@ the step.
 **Alternative:** One search per skill without a check. Rejected, because the closest ad is not necessarily an ad that mentions the skill. An LLM check of all ads was rejected because of the cost.
 
 **Limits:** Other wordings are only found in the top 4 candidates, so "no supporting ad" is not exhaustive for them. A name match is not judged for its meaning. Only required skills get evidence. The LLM check shares the 30 s step timeout. Saved results show no evidence in the missing list until the analysis runs again (a new plan for them searches the ads then).
+
+## Step 73: Nice-to-have skills named in job ads first
+
+**What:**
+- Missing nice-to-have skills that ads of the occupation name are shown first, sorted by the number of ads, with the count (skill gap and plan page, also compared occupations).
+- All others are in a collapsed "Other ESCO skills" section.
+- Only the free whole-word name search of Step 72 (`mentioned_skills` in `tools/skill_evidence.py`): no LLM or embedding call. The counts are computed for each response (`optional_mentioned` in the API), so saved plans get them too.
+
+**Why:** The list comes from the ESCO skills the dataset lists for the ads and can be long and noisy (e.g. 85 entries with "abap" or "technical drawings").
+
+**Alternative:** The semantic search and LLM check of Step 72. Rejected because of the cost for this many skills. Hiding the other skills was rejected, because an ad may name them in other words.
+
+**Limits:** Other wordings are not found, so "Other ESCO skills" does not mean that no ad asks for them. A name match is not judged for its meaning. The job ad comparison, the guest example and the input of the learning plan are unchanged.

@@ -77,6 +77,8 @@ export type OccupationGap = {
   have: string[];
   missing: string[];
   optional_missing: string[];
+  // Those in optional_missing that job ads name, most ads first
+  optional_mentioned: { skill: string; ad_count: number }[];
   matches: MatchedSkill[];
   evidence: SkillEvidence[]; // job ads per missing skill
 };

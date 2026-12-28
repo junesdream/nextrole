@@ -1,5 +1,8 @@
 """Job ad evidence per missing skill, from the ads of the matched occupation.
 
+Nice-to-have skills only get a count of the ads that name them (mentioned_skills, no API call).
+
+For the evidence:
 1. Keyword: every ad whose text names the skill (no API call).
 2. Only for skills without such an ad: the closest ads by vector and BM25 search, checked by the LLM
    in one call. A match counts only with a quote that is really in the ad.
@@ -26,6 +29,7 @@ STEP = "verify_evidence"
 MIN_QUOTE_CHARS = 10  # shorter LLM quotes prove nothing
 _QUALIFIER = re.compile(r"\s*\([^()]*\)\s*$")  # "python (computer programming)"
 _SENTENCE_END = re.compile(r"[.!?](?=\s)|\n")
+_FIRST_WORD = re.compile(r"[^\s(]*")
 
 
 class AdEvidence(BaseModel):
@@ -44,6 +48,11 @@ class SkillEvidence(BaseModel):
     skill: str
     status: EvidenceStatus
     ads: list[AdEvidence] = []
+
+
+class MentionedSkill(BaseModel):
+    skill: str
+    ad_count: int  # ads of the occupation that name the skill
 
 
 class Ad(NamedTuple):
@@ -111,6 +120,23 @@ def _keyword_ads(skill: str, ads: dict[int, Ad]) -> list[AdEvidence]:
         if len(found) == config.EVIDENCE_ADS_PER_SKILL:
             break
     return found
+
+
+def mentioned_skills(skills: list[str], occupation: str) -> list[MentionedSkill]:
+    """The skills that ads of the occupation name (whole words, no API call), most ads first.
+    Skills that no ad names are left out."""
+    if not skills:
+        return []
+    texts = [(ad.text, ad.text.lower()) for ad in role_ads(occupation).values()]
+    found = []
+    for skill in skills:
+        patterns = _patterns(skill)
+        # Cheap check first: the patterns are slow, and there can be hundreds of skills
+        first = _FIRST_WORD.match(skill).group().lower()
+        count = sum(first in lowered and any(p.search(text) for p in patterns) for text, lowered in texts)
+        if count:
+            found.append(MentionedSkill(skill=skill, ad_count=count))
+    return sorted(found, key=lambda m: m.ad_count, reverse=True)
 
 
 def semantic_candidates(skills: list[str], occupation: str, ads: dict[int, Ad]) -> dict[str, list[int]]:

@@ -1,4 +1,4 @@
-import type { CoveredSkill, MatchedSkill } from "@/lib/api";
+import type { CoveredSkill, MatchedSkill, OccupationGap } from "@/lib/api";
 
 const SHOWN = 15;
 
@@ -28,6 +28,42 @@ export function SkillList({ title, skills }: { title: string; skills: string[] }
           </summary>
           <div className="mt-2">
             <Chips skills={rest} />
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+// Nice-to-have skills of the occupation: those that job ads name come first, the rest is collapsed
+export function NiceToHaveList({ gap }: { gap: OccupationGap }) {
+  const { optional_missing: skills, optional_mentioned: mentioned } = gap;
+  const named = new Set(mentioned.map((item) => item.skill));
+  const other = skills.filter((skill) => !named.has(skill));
+  return (
+    <div className="space-y-2">
+      <h3 className="font-medium">Missing (nice to have) ({skills.length})</h3>
+      {skills.length === 0 && <p className="text-muted-foreground">None.</p>}
+      {skills.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {mentioned.length > 0
+            ? "Named in job ads of this occupation, with the number of ads."
+            : "No job ad of this occupation names any of these skills."}
+        </p>
+      )}
+      <Chips
+        skills={mentioned.map(
+          ({ skill, ad_count }) =>
+            `${skill} · ${ad_count} ${ad_count === 1 ? "ad" : "ads"}`,
+        )}
+      />
+      {other.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-primary">
+            Other ESCO skills ({other.length})
+          </summary>
+          <div className="mt-2">
+            <Chips skills={other} />
           </div>
         </details>
       )}

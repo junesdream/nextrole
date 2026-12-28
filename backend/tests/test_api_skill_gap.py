@@ -86,6 +86,14 @@ def test_skill_gap_with_sources_and_cost():
     assert client.get("/usage").json()["cost_usd"] > 0
 
 
+def test_nice_to_have_skills_named_in_ads_have_a_count(monkeypatch):
+    ads = {i: skill_evidence.Ad("AWS is a plus.", set()) for i in (1, 2)}
+    monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: ads)
+    body = login().post("/skill-gap", json={}).json()
+    assert body["optional_mentioned"] == [{"skill": "aws", "ad_count": 2}]
+    assert body["optional_missing"] == ["aws"]  # still the full list
+
+
 def test_embedding_cost_counts_towards_the_budget(monkeypatch):
     monkeypatch.setattr(embedding_cache, "_request_embeddings", REAL_REQUEST)
     monkeypatch.setattr(OpenAIEmbeddings, "embed_documents", lambda self, texts, *a, **k: [[1.0, 0.0] for _ in texts])

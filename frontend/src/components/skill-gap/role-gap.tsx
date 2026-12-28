@@ -6,6 +6,7 @@ import { MissingList } from "@/components/skill-gap/evidence";
 import {
   CoveredList,
   MatchList,
+  NiceToHaveList,
   SkillList,
 } from "@/components/skill-gap/skill-list";
 import { VotesChart } from "@/components/skill-gap/votes-chart";
@@ -93,10 +94,7 @@ export function RoleGap({
       ) : (
         <MissingList skills={gap.missing} evidence={gap.evidence} />
       )}
-      <SkillList
-        title="Missing (nice to have)"
-        skills={gap.optional_missing}
-      />
+      <NiceToHaveList gap={gap} />
       <CoveredList covered={result.covered} />
     </>
   );

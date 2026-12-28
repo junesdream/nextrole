@@ -40,6 +40,9 @@ AVAILABLE_MODELS = {
 }
 # Send the OpenRouter reasoning parameter (effort "low") only to these models
 REASONING_LOW_MODELS = {"openai/gpt-5-mini"}
+# Judge of the RAG evaluation (evaluation/rag_eval.py): scores the answers of LLM_MODEL, so it must be
+# another model, with a price in PRICES_PER_1M
+EVAL_JUDGE_MODEL = os.getenv("NEXTROLE_JUDGE_MODEL") or "anthropic/claude-haiku-5.5"
 
 # --- Languages (decision 21.10.: A+) ---
 SUPPORTED_LANGUAGES = {

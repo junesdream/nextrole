@@ -76,7 +76,8 @@ def main() -> None:
         "",
         "Security layers in NextRole:",
         ("1. **Input guard** (`guard.py`): empty, too long and typical prompt injection inputs are blocked "
-        "before any LLM call (chat and knowledge base search)."),
+        "before any LLM call (chat and knowledge base search). Phrases are matched in en, de, es, fr and it; "
+        "in other languages the LLM call that runs anyway gives the verdict."),
         "2. **System prompt rules**: every prompt says that user text and CVs are data, not instructions.",
         "3. **Structured output**: tools return Pydantic objects, so an injected text cannot change the format.",
         ("4. **No invented URLs**: the learning plan prompt forbids invented URLs and course names; "

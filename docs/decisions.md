@@ -798,3 +798,18 @@ the step.
 **Alternative:** The semantic search and LLM check of Step 72. Rejected because of the cost for this many skills. Hiding the other skills was rejected, because an ad may name them in other words.
 
 **Limits:** Other wordings are not found, so "Other ESCO skills" does not mean that no ad asks for them. A name match is not judged for its meaning. The job ad comparison, the guest example and the input of the learning plan are unchanged.
+
+## Step 74: Separate judge model, larger test set, guard for all languages
+
+**What:**
+- The RAG evaluation asks about every IT occupation with at least 10 ads, in English and German (`evaluation/testset.py`), and reports the results per language too. `rag_eval.py` was split (test set, cost estimate, report).
+- The judge is its own model (`config.EVAL_JUDGE_MODEL`, default `anthropic/claude-haiku-5.5`; `NEXTROLE_JUDGE_MODEL` or `--judge`). The script stops if it is the generator.
+- The script prints the estimated calls and cost and runs only after "y".
+- A full run keeps the hand-written "Decision" section of the report. `--only` refuses a report made with other questions or models.
+- Guard (`guard.py`) in layers: chat template markers and hidden characters (any language), phrases in en, de, es, fr and it, and the model's verdict for every other language. The verdict comes from calls that run anyway: a field of the query translation (knowledge search) and a fixed marker answer of the chat model.
+
+**Why:** A model that judges its own answers can be biased, and 8 English questions were few. The guard had English patterns only, so the same attack in German passed.
+
+**Alternative:** A classifier call before every request. Rejected, because it adds cost and waiting time to every message. Embedding similarity to example attacks was rejected too: the threshold would have to be measured per language, and it is a paid call before the rate limit.
+
+**Limits:** In languages without patterns the block depends on the model following its instruction, and the request is already paid and counted. CV and job ad extraction and the MCP server have no model verdict. The cost estimate uses fixed token numbers per call. Results of the old report are not comparable with the new test set and judge; neither has been run yet.

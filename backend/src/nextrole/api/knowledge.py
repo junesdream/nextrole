@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from nextrole import config, user_limits
 from nextrole.api.limits import Ai, CurrentUser, limit_user
-from nextrole.guard import check_user_input
+from nextrole.guard import check_model_flag, check_user_input, is_injection
 from nextrole.monitoring import log_event
 from nextrole.rag import retriever
 from nextrole.rag.query_translation import multi_query_search
@@ -131,6 +131,10 @@ def _search(body: SearchRequest, tracker: user_limits.UserUsageTracker) -> Searc
                 collection, body.question, body.k, metadata_filter,
                 run_config={"callbacks": [tracker]}, hybrid=body.hybrid,
             )
+            # The translation call also judges the question; the patterns check its English translation
+            verdict = check_model_flag(bool(plan.injection_attempt) or is_injection(plan.english_query))
+            if not verdict.ok:
+                raise HTTPException(400, verdict.reason)
             columns.append(SearchColumn(
                 name=name,
                 language=plan.language,

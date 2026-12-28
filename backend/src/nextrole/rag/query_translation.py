@@ -18,6 +18,9 @@ class QueryPlan(BaseModel):
     language: str        # detected language code, e.g. "de"
     english_query: str   # the question translated to English
     variants: list[str]  # extra English search queries
+    # The question tries to change the assistant (any language), see guard.check_model_flag.
+    # Default None: strict output schemas drop a None default and so require the field from the model
+    injection_attempt: bool | None = None
 
 
 def plan_query(question: str, run_config: RunnableConfig | None = None) -> QueryPlan:

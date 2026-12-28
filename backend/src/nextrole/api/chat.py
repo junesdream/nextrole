@@ -21,7 +21,7 @@ from nextrole.api.profile import pdf_body_text
 from nextrole.api.progress import Emit, step, stream, wants_stream
 from nextrole.export import chat_to_json, chat_to_markdown
 from nextrole.file_text import job_ad_message
-from nextrole.guard import check_user_input
+from nextrole.guard import check_model_answer, check_user_input
 from nextrole.integrations import github_issues
 from nextrole.monitoring import log_event, logger, update_event_context
 from nextrole.resilience import hide_error_messages, is_tool_error, safe_traceback
@@ -119,9 +119,14 @@ def _send(
             tracker,
             on_tool=(lambda call_id, name, state: step(emit, name, state, step_id=call_id)) if emit else None,
         )
+        verdict = check_model_answer(reply.content)  # injection in a language without patterns
+        if not verdict.ok:
+            raise HTTPException(400, verdict.reason)
         # Stored only together with the answer: after an error the user sends the message again
         chat_history.append(user_id, [chat_history.Message(role="user", content=question), reply])
         return _view(user_id, session_role)
+    except HTTPException:
+        raise
     except Exception as e:  # noqa: BLE001 - logged without message content, generic answer
         logger.error("chat failed:\n%s", safe_traceback(e), extra={"step": "chat"})
         log_event("error", step="chat", error=type(e).__name__)

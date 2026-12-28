@@ -4,6 +4,13 @@
 
 The repo is a monorepo: the Python code and the API are in `backend/`, the web app is in `frontend/`, docs are in `docs/`.
 
+## Tech stack
+
+- **Backend:** Python, FastAPI, LangChain, SQLite, uv
+- **Frontend:** Next.js, React, TypeScript, Tailwind CSS
+- **AI:** OpenRouter, Chroma, BM25
+- **Quality:** pytest, Node test runner, Ruff
+
 ## Overview
 
 ```mermaid

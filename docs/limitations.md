@@ -33,7 +33,7 @@
 
 ## Next steps
 
-- Course challenges still open: public deployment, Telegram / Slack bot, editable workspace next to the chat, handoff export ([details](requirements.md))
+- Public deployment, a Telegram / Slack bot, an editable workspace next to the chat, handoff export
 - A RAG test set with independent questions, and a second judge model
 - More stable skill extraction (e.g. reuse the extracted skills of the same CV; gpt-5-mini accepts no temperature setting)
 - Filter JobSet generation leftovers ("Here is a rewritten job description...") in data prep

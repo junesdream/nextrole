@@ -1,6 +1,7 @@
 [
   {
     "occupation": "Information and communications technology service managers",
+    "language": "en",
     "ads": 162,
     "question": "What skills does an information and communication technology service manager need?",
     "reference": "An information and communication technology service manager needs these skills: create solutions to problems, maintain relationship with suppliers, computer programming, recruit employees, database, identify suppliers, online analytical processing, administer ICT system, manage budgets, cost management.",
@@ -18,7 +19,27 @@
     ]
   },
   {
+    "occupation": "Information and communications technology service managers",
+    "language": "de",
+    "ads": 162,
+    "question": "Welche Skills braucht man als IT-Service-Manager?",
+    "reference": "Als IT-Service-Manager braucht man diese Skills: create solutions to problems, maintain relationship with suppliers, computer programming, recruit employees, database, identify suppliers, online analytical processing, administer ICT system, manage budgets, cost management.",
+    "reference_skills": [
+      "create solutions to problems",
+      "maintain relationship with suppliers",
+      "computer programming",
+      "recruit employees",
+      "database",
+      "identify suppliers",
+      "online analytical processing",
+      "administer ICT system",
+      "manage budgets",
+      "cost management"
+    ]
+  },
+  {
     "occupation": "Systems analysts",
+    "language": "en",
     "ads": 162,
     "question": "What skills does a system analyst need?",
     "reference": "A system analyst needs these skills: computer programming, business ICT systems, create solutions to problems, database, online analytical processing, analyse software specifications, process data, develop creative ideas, hardware components, report analysis results.",
@@ -36,7 +57,27 @@
     ]
   },
   {
+    "occupation": "Systems analysts",
+    "language": "de",
+    "ads": 162,
+    "question": "Welche Skills braucht man als Systemanalytiker?",
+    "reference": "Als Systemanalytiker braucht man diese Skills: computer programming, business ICT systems, create solutions to problems, database, online analytical processing, analyse software specifications, process data, develop creative ideas, hardware components, report analysis results.",
+    "reference_skills": [
+      "computer programming",
+      "business ICT systems",
+      "create solutions to problems",
+      "database",
+      "online analytical processing",
+      "analyse software specifications",
+      "process data",
+      "develop creative ideas",
+      "hardware components",
+      "report analysis results"
+    ]
+  },
+  {
     "occupation": "Database and network professionals not elsewhere classified",
+    "language": "en",
     "ads": 153,
     "question": "What skills does a database and network professional not elsewhere classified need?",
     "reference": "A database and network professional not elsewhere classified needs these skills: create solutions to problems, computer programming, project management, use software design patterns, provide information, develop creative ideas, cloud technologies, perform data analysis, SAP R3, analyse business requirements.",
@@ -54,7 +95,27 @@
     ]
   },
   {
+    "occupation": "Database and network professionals not elsewhere classified",
+    "language": "de",
+    "ads": 153,
+    "question": "Welche Skills braucht man als Datenbank- und Netzwerkspezialist in einem Spezialgebiet?",
+    "reference": "Als Datenbank- und Netzwerkspezialist in einem Spezialgebiet braucht man diese Skills: create solutions to problems, computer programming, project management, use software design patterns, provide information, develop creative ideas, cloud technologies, perform data analysis, SAP R3, analyse business requirements.",
+    "reference_skills": [
+      "create solutions to problems",
+      "computer programming",
+      "project management",
+      "use software design patterns",
+      "provide information",
+      "develop creative ideas",
+      "cloud technologies",
+      "perform data analysis",
+      "SAP R3",
+      "analyse business requirements"
+    ]
+  },
+  {
     "occupation": "Graphic and multimedia designers",
+    "language": "en",
     "ads": 117,
     "question": "What skills does a graphic and multimedia designer need?",
     "reference": "A graphic and multimedia designer needs these skills: brainstorm ideas, develop creative ideas, use creative suite software, computer programming, design prototypes, graphics editor software, use spreadsheets software, develop animations, assist customers.",
@@ -71,7 +132,26 @@
     ]
   },
   {
+    "occupation": "Graphic and multimedia designers",
+    "language": "de",
+    "ads": 117,
+    "question": "Welche Skills braucht man als Grafik- und Multimediadesigner?",
+    "reference": "Als Grafik- und Multimediadesigner braucht man diese Skills: brainstorm ideas, develop creative ideas, use creative suite software, computer programming, design prototypes, graphics editor software, use spreadsheets software, develop animations, assist customers.",
+    "reference_skills": [
+      "brainstorm ideas",
+      "develop creative ideas",
+      "use creative suite software",
+      "computer programming",
+      "design prototypes",
+      "graphics editor software",
+      "use spreadsheets software",
+      "develop animations",
+      "assist customers"
+    ]
+  },
+  {
     "occupation": "Software and applications developers and analysts not elsewhere classified",
+    "language": "en",
     "ads": 112,
     "question": "What skills does a software and application developer and analyst not elsewhere classified need?",
     "reference": "A software and application developer and analyst not elsewhere classified needs these skills: computer programming, quality standards, database, administer ICT system, report analysis results, process data, perform data analysis, hardware components, cloud technologies, Java.",
@@ -89,25 +169,65 @@
     ]
   },
   {
+    "occupation": "Software and applications developers and analysts not elsewhere classified",
+    "language": "de",
+    "ads": 112,
+    "question": "Welche Skills braucht man als Softwareentwickler oder -analytiker in einem Spezialgebiet?",
+    "reference": "Als Softwareentwickler oder -analytiker in einem Spezialgebiet braucht man diese Skills: computer programming, quality standards, database, administer ICT system, report analysis results, process data, perform data analysis, hardware components, cloud technologies, Java.",
+    "reference_skills": [
+      "computer programming",
+      "quality standards",
+      "database",
+      "administer ICT system",
+      "report analysis results",
+      "process data",
+      "perform data analysis",
+      "hardware components",
+      "cloud technologies",
+      "Java"
+    ]
+  },
+  {
     "occupation": "Software developers",
+    "language": "en",
     "ads": 95,
     "question": "What skills does a software developer need?",
-    "reference": "A software developer needs these skills: computer programming, analyse software specifications, project management, use software design patterns, use object-oriented programming, develop creative ideas, Java, use scripting programming, SQL, cloud technologies.",
+    "reference": "A software developer needs these skills: computer programming, analyse software specifications, use software design patterns, project management, use object-oriented programming, develop creative ideas, Java, SQL, use scripting programming, cloud technologies.",
     "reference_skills": [
       "computer programming",
       "analyse software specifications",
-      "project management",
       "use software design patterns",
+      "project management",
       "use object-oriented programming",
       "develop creative ideas",
       "Java",
-      "use scripting programming",
       "SQL",
+      "use scripting programming",
+      "cloud technologies"
+    ]
+  },
+  {
+    "occupation": "Software developers",
+    "language": "de",
+    "ads": 95,
+    "question": "Welche Skills braucht man als Softwareentwickler?",
+    "reference": "Als Softwareentwickler braucht man diese Skills: computer programming, analyse software specifications, use software design patterns, project management, use object-oriented programming, develop creative ideas, Java, SQL, use scripting programming, cloud technologies.",
+    "reference_skills": [
+      "computer programming",
+      "analyse software specifications",
+      "use software design patterns",
+      "project management",
+      "use object-oriented programming",
+      "develop creative ideas",
+      "Java",
+      "SQL",
+      "use scripting programming",
       "cloud technologies"
     ]
   },
   {
     "occupation": "Web and multimedia developers",
+    "language": "en",
     "ads": 85,
     "question": "What skills does a web and multimedia developer need?",
     "reference": "A web and multimedia developer needs these skills: develop creative ideas, computer programming, use spreadsheets software, analyse software specifications, use software design patterns, use object-oriented programming, design user interface, Java, graphics editor software, web analytics.",
@@ -125,10 +245,30 @@
     ]
   },
   {
+    "occupation": "Web and multimedia developers",
+    "language": "de",
+    "ads": 85,
+    "question": "Welche Skills braucht man als Web- und Multimediaentwickler?",
+    "reference": "Als Web- und Multimediaentwickler braucht man diese Skills: develop creative ideas, computer programming, use spreadsheets software, analyse software specifications, use software design patterns, use object-oriented programming, design user interface, Java, graphics editor software, web analytics.",
+    "reference_skills": [
+      "develop creative ideas",
+      "computer programming",
+      "use spreadsheets software",
+      "analyse software specifications",
+      "use software design patterns",
+      "use object-oriented programming",
+      "design user interface",
+      "Java",
+      "graphics editor software",
+      "web analytics"
+    ]
+  },
+  {
     "occupation": "Database designers and administrators",
+    "language": "en",
     "ads": 75,
     "question": "What skills does a database designer and administrator need?",
-    "reference": "A database designer and administrator needs these skills: create solutions to problems, computer programming, database, SQL, manage database, online analytical processing, administer ICT system, use scripting programming, use software design patterns, database management systems.",
+    "reference": "A database designer and administrator needs these skills: create solutions to problems, computer programming, database, SQL, manage database, online analytical processing, use scripting programming, administer ICT system, use software design patterns, database management systems.",
     "reference_skills": [
       "create solutions to problems",
       "computer programming",
@@ -136,10 +276,251 @@
       "SQL",
       "manage database",
       "online analytical processing",
-      "administer ICT system",
       "use scripting programming",
+      "administer ICT system",
       "use software design patterns",
       "database management systems"
+    ]
+  },
+  {
+    "occupation": "Database designers and administrators",
+    "language": "de",
+    "ads": 75,
+    "question": "Welche Skills braucht man als Datenbankentwickler und -administrator?",
+    "reference": "Als Datenbankentwickler und -administrator braucht man diese Skills: create solutions to problems, computer programming, database, SQL, manage database, online analytical processing, use scripting programming, administer ICT system, use software design patterns, database management systems.",
+    "reference_skills": [
+      "create solutions to problems",
+      "computer programming",
+      "database",
+      "SQL",
+      "manage database",
+      "online analytical processing",
+      "use scripting programming",
+      "administer ICT system",
+      "use software design patterns",
+      "database management systems"
+    ]
+  },
+  {
+    "occupation": "Mathematicians, actuaries and statisticians",
+    "language": "en",
+    "ads": 72,
+    "question": "What skills does a mathematician, actuary and statistician need?",
+    "reference": "A mathematician, actuary and statistician needs these skills: create solutions to problems, perform data analysis, statistics, computer science, present reports, process data, use spreadsheets software, perform scientific research, mathematics, manage database.",
+    "reference_skills": [
+      "create solutions to problems",
+      "perform data analysis",
+      "statistics",
+      "computer science",
+      "present reports",
+      "process data",
+      "use spreadsheets software",
+      "perform scientific research",
+      "mathematics",
+      "manage database"
+    ]
+  },
+  {
+    "occupation": "Mathematicians, actuaries and statisticians",
+    "language": "de",
+    "ads": 72,
+    "question": "Welche Skills braucht man als Mathematiker oder Statistiker?",
+    "reference": "Als Mathematiker oder Statistiker braucht man diese Skills: create solutions to problems, perform data analysis, statistics, computer science, present reports, process data, use spreadsheets software, perform scientific research, mathematics, manage database.",
+    "reference_skills": [
+      "create solutions to problems",
+      "perform data analysis",
+      "statistics",
+      "computer science",
+      "present reports",
+      "process data",
+      "use spreadsheets software",
+      "perform scientific research",
+      "mathematics",
+      "manage database"
+    ]
+  },
+  {
+    "occupation": "Applications programmers",
+    "language": "en",
+    "ads": 60,
+    "question": "What skills does an application programmer need?",
+    "reference": "An application programmer needs these skills: computer programming, SQL, develop creative ideas, create solutions to problems, use software design patterns, analyse software specifications, use object-oriented programming, Java, integrated development environment software, use query languages.",
+    "reference_skills": [
+      "computer programming",
+      "SQL",
+      "develop creative ideas",
+      "create solutions to problems",
+      "use software design patterns",
+      "analyse software specifications",
+      "use object-oriented programming",
+      "Java",
+      "integrated development environment software",
+      "use query languages"
+    ]
+  },
+  {
+    "occupation": "Applications programmers",
+    "language": "de",
+    "ads": 60,
+    "question": "Welche Skills braucht man als Anwendungsprogrammierer?",
+    "reference": "Als Anwendungsprogrammierer braucht man diese Skills: computer programming, SQL, develop creative ideas, create solutions to problems, use software design patterns, analyse software specifications, use object-oriented programming, Java, integrated development environment software, use query languages.",
+    "reference_skills": [
+      "computer programming",
+      "SQL",
+      "develop creative ideas",
+      "create solutions to problems",
+      "use software design patterns",
+      "analyse software specifications",
+      "use object-oriented programming",
+      "Java",
+      "integrated development environment software",
+      "use query languages"
+    ]
+  },
+  {
+    "occupation": "Information and communications technology user support technicians",
+    "language": "en",
+    "ads": 60,
+    "question": "What skills does an information and communication technology user support technician need?",
+    "reference": "An information and communication technology user support technician needs these skills: create solutions to problems, assist customers, computer programming, administer ICT system, maintain ICT system, communicate with customers, ICT system programming, Java, perform backups, implement a virtual private network.",
+    "reference_skills": [
+      "create solutions to problems",
+      "assist customers",
+      "computer programming",
+      "administer ICT system",
+      "maintain ICT system",
+      "communicate with customers",
+      "ICT system programming",
+      "Java",
+      "perform backups",
+      "implement a virtual private network"
+    ]
+  },
+  {
+    "occupation": "Information and communications technology user support technicians",
+    "language": "de",
+    "ads": 60,
+    "question": "Welche Skills braucht man als IT-Supporttechniker?",
+    "reference": "Als IT-Supporttechniker braucht man diese Skills: create solutions to problems, assist customers, computer programming, administer ICT system, maintain ICT system, communicate with customers, ICT system programming, Java, perform backups, implement a virtual private network.",
+    "reference_skills": [
+      "create solutions to problems",
+      "assist customers",
+      "computer programming",
+      "administer ICT system",
+      "maintain ICT system",
+      "communicate with customers",
+      "ICT system programming",
+      "Java",
+      "perform backups",
+      "implement a virtual private network"
+    ]
+  },
+  {
+    "occupation": "Computer network professionals",
+    "language": "en",
+    "ads": 42,
+    "question": "What skills does a computer network professional need?",
+    "reference": "A computer network professional needs these skills: create solutions to problems, develop creative ideas, computer programming, analyse software specifications, use software design patterns, administer ICT system, ICT networking hardware, use object-oriented programming, cloud technologies, Cisco.",
+    "reference_skills": [
+      "create solutions to problems",
+      "develop creative ideas",
+      "computer programming",
+      "analyse software specifications",
+      "use software design patterns",
+      "administer ICT system",
+      "ICT networking hardware",
+      "use object-oriented programming",
+      "cloud technologies",
+      "Cisco"
+    ]
+  },
+  {
+    "occupation": "Computer network professionals",
+    "language": "de",
+    "ads": 42,
+    "question": "Welche Skills braucht man als Netzwerkspezialist?",
+    "reference": "Als Netzwerkspezialist braucht man diese Skills: create solutions to problems, develop creative ideas, computer programming, analyse software specifications, use software design patterns, administer ICT system, ICT networking hardware, use object-oriented programming, cloud technologies, Cisco.",
+    "reference_skills": [
+      "create solutions to problems",
+      "develop creative ideas",
+      "computer programming",
+      "analyse software specifications",
+      "use software design patterns",
+      "administer ICT system",
+      "ICT networking hardware",
+      "use object-oriented programming",
+      "cloud technologies",
+      "Cisco"
+    ]
+  },
+  {
+    "occupation": "Systems administrators",
+    "language": "en",
+    "ads": 16,
+    "question": "What skills does a system administrator need?",
+    "reference": "A system administrator needs these skills: administer ICT system, maintain ICT system, perform backups, hardware components, ICT system programming, implement a virtual private network, ICT infrastructure, Apache Tomcat.",
+    "reference_skills": [
+      "administer ICT system",
+      "maintain ICT system",
+      "perform backups",
+      "hardware components",
+      "ICT system programming",
+      "implement a virtual private network",
+      "ICT infrastructure",
+      "Apache Tomcat"
+    ]
+  },
+  {
+    "occupation": "Systems administrators",
+    "language": "de",
+    "ads": 16,
+    "question": "Welche Skills braucht man als Systemadministrator?",
+    "reference": "Als Systemadministrator braucht man diese Skills: administer ICT system, maintain ICT system, perform backups, hardware components, ICT system programming, implement a virtual private network, ICT infrastructure, Apache Tomcat.",
+    "reference_skills": [
+      "administer ICT system",
+      "maintain ICT system",
+      "perform backups",
+      "hardware components",
+      "ICT system programming",
+      "implement a virtual private network",
+      "ICT infrastructure",
+      "Apache Tomcat"
+    ]
+  },
+  {
+    "occupation": "Information and communications technology operations technicians",
+    "language": "en",
+    "ads": 10,
+    "question": "What skills does an information and communication technology operation technician need?",
+    "reference": "An information and communication technology operation technician needs these skills: administer ICT system, create solutions to problems, business ICT systems, Microsoft Access, manage database, implement a virtual private network, maintain ICT server, database management systems, N1QL.",
+    "reference_skills": [
+      "administer ICT system",
+      "create solutions to problems",
+      "business ICT systems",
+      "Microsoft Access",
+      "manage database",
+      "implement a virtual private network",
+      "maintain ICT server",
+      "database management systems",
+      "N1QL"
+    ]
+  },
+  {
+    "occupation": "Information and communications technology operations technicians",
+    "language": "de",
+    "ads": 10,
+    "question": "Welche Skills braucht man als IT-Betriebstechniker?",
+    "reference": "Als IT-Betriebstechniker braucht man diese Skills: administer ICT system, create solutions to problems, business ICT systems, Microsoft Access, manage database, implement a virtual private network, maintain ICT server, database management systems, N1QL.",
+    "reference_skills": [
+      "administer ICT system",
+      "create solutions to problems",
+      "business ICT systems",
+      "Microsoft Access",
+      "manage database",
+      "implement a virtual private network",
+      "maintain ICT server",
+      "database management systems",
+      "N1QL"
     ]
   }
 ]

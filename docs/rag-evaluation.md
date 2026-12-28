@@ -1,26 +1,47 @@
 # RAG evaluation: full ads vs. chunks
 
-Goal: find out whether retrieval works better with whole job ads (A) or with chunks (B), measured with a hit rate and four ragas metrics.
+Goal: find out whether retrieval works better with whole job ads (A) or with chunks (B), and whether hybrid search (C) improves on A, measured with a hit rate and four ragas metrics.
 
-- Date: 2026-10-22
-- LLM (answer + judge): `openai/gpt-5-mini`, embeddings: `openai/text-embedding-3-small`
-- Retrieval: `multi_query_search`, k=4; A = `job_postings_full` (1 ad = 1 document), B = `job_postings` (chunk size 1000, overlap 200)
-- Cost of this run: 192 LLM calls, USD 0.2570 (embeddings not counted)
+- Date: 2026-12-28
+- Setup: 28 questions (de 14, en 14), generator `openai/gpt-5-mini`, judge `anthropic/claude-haiku-5.5`
+- Embeddings: `openai/text-embedding-3-small`
+- Retrieval: `multi_query_search`, k=4; A = `job_postings_full` (1 ad = 1 document), B = `job_postings` (chunk size 1000, overlap 200), C = `job_postings_full` with hybrid search (BM25 + vector, RRF)
+- Cost of this run: 988 LLM calls, USD 0.7352 (embeddings not counted)
 
 ## Test set
 
-8 questions, one per occupation with the most ads ([rag-testset.json](rag-testset.json)). Reference = the top 10 required skills of the occupation (in >= 30% of its ads), taken from the CSV.
+28 questions, English and German per occupation ([rag-testset.json](rag-testset.json)). Reference = the top 10 required skills of the occupation (in >= 30% of its ads), taken from the CSV.
 
-| occupation | ads | question |
-|---|---|---|
-| Information and communications technology service managers | 162 | What skills does an information and communication technology service manager need? |
-| Systems analysts | 162 | What skills does a system analyst need? |
-| Database and network professionals not elsewhere classified | 153 | What skills does a database and network professional not elsewhere classified need? |
-| Graphic and multimedia designers | 117 | What skills does a graphic and multimedia designer need? |
-| Software and applications developers and analysts not elsewhere classified | 112 | What skills does a software and application developer and analyst not elsewhere classified need? |
-| Software developers | 95 | What skills does a software developer need? |
-| Web and multimedia developers | 85 | What skills does a web and multimedia developer need? |
-| Database designers and administrators | 75 | What skills does a database designer and administrator need? |
+| occupation | ads | language | question |
+|---|---|---|---|
+| Information and communications technology service managers | 162 | en | What skills does an information and communication technology service manager need? |
+| Information and communications technology service managers | 162 | de | Welche Skills braucht man als IT-Service-Manager? |
+| Systems analysts | 162 | en | What skills does a system analyst need? |
+| Systems analysts | 162 | de | Welche Skills braucht man als Systemanalytiker? |
+| Database and network professionals not elsewhere classified | 153 | en | What skills does a database and network professional not elsewhere classified need? |
+| Database and network professionals not elsewhere classified | 153 | de | Welche Skills braucht man als Datenbank- und Netzwerkspezialist in einem Spezialgebiet? |
+| Graphic and multimedia designers | 117 | en | What skills does a graphic and multimedia designer need? |
+| Graphic and multimedia designers | 117 | de | Welche Skills braucht man als Grafik- und Multimediadesigner? |
+| Software and applications developers and analysts not elsewhere classified | 112 | en | What skills does a software and application developer and analyst not elsewhere classified need? |
+| Software and applications developers and analysts not elsewhere classified | 112 | de | Welche Skills braucht man als Softwareentwickler oder -analytiker in einem Spezialgebiet? |
+| Software developers | 95 | en | What skills does a software developer need? |
+| Software developers | 95 | de | Welche Skills braucht man als Softwareentwickler? |
+| Web and multimedia developers | 85 | en | What skills does a web and multimedia developer need? |
+| Web and multimedia developers | 85 | de | Welche Skills braucht man als Web- und Multimediaentwickler? |
+| Database designers and administrators | 75 | en | What skills does a database designer and administrator need? |
+| Database designers and administrators | 75 | de | Welche Skills braucht man als Datenbankentwickler und -administrator? |
+| Mathematicians, actuaries and statisticians | 72 | en | What skills does a mathematician, actuary and statistician need? |
+| Mathematicians, actuaries and statisticians | 72 | de | Welche Skills braucht man als Mathematiker oder Statistiker? |
+| Applications programmers | 60 | en | What skills does an application programmer need? |
+| Applications programmers | 60 | de | Welche Skills braucht man als Anwendungsprogrammierer? |
+| Information and communications technology user support technicians | 60 | en | What skills does an information and communication technology user support technician need? |
+| Information and communications technology user support technicians | 60 | de | Welche Skills braucht man als IT-Supporttechniker? |
+| Computer network professionals | 42 | en | What skills does a computer network professional need? |
+| Computer network professionals | 42 | de | Welche Skills braucht man als Netzwerkspezialist? |
+| Systems administrators | 16 | en | What skills does a system administrator need? |
+| Systems administrators | 16 | de | Welche Skills braucht man als Systemadministrator? |
+| Information and communications technology operations technicians | 10 | en | What skills does an information and communication technology operation technician need? |
+| Information and communications technology operations technicians | 10 | de | Welche Skills braucht man als IT-Betriebstechniker? |
 
 ## Metrics
 
@@ -35,21 +56,35 @@ Goal: find out whether retrieval works better with whole job ads (A) or with chu
 
 | strategy | hit_rate | context_precision | context_recall | faithfulness | answer_relevancy | avg latency |
 |---|---|---|---|---|---|---|
-| A: full ads | 0.50 | 0.94 | 0.75 | 0.94 | 0.57 | 13.6 s |
-| B: chunks 1000/200 | 0.62 | 0.70 | 0.49 | 0.96 | 0.47 | 13.3 s |
-| C: hybrid full ads | 0.50 | 0.86 | 0.50 | 0.97 | 0.65 | 11.0 s |
+| A: full ads | 0.54 | 0.92 | 0.54 | 0.93 | 0.66 | 8.3 s |
+| B: chunks 1000/200 | 0.54 | 0.94 | 0.26 | 0.90 | 0.61 | 7.7 s |
+| C: hybrid full ads | 0.50 | 0.94 | 0.49 | 0.89 | 0.69 | 8.7 s |
+
+### By question language
+
+| strategy (language) | hit_rate | context_precision | context_recall | faithfulness | answer_relevancy | avg latency |
+|---|---|---|---|---|---|---|
+| A: full ads (de) | 0.50 | 0.92 | 0.53 | 0.93 | 0.62 | 8.3 s |
+| A: full ads (en) | 0.57 | 0.93 | 0.55 | 0.92 | 0.69 | 8.2 s |
+| B: chunks 1000/200 (de) | 0.50 | 0.95 | 0.14 | 0.86 | 0.61 | 7.9 s |
+| B: chunks 1000/200 (en) | 0.57 | 0.92 | 0.38 | 0.94 | 0.62 | 7.5 s |
+| C: hybrid full ads (de) | 0.50 | 0.95 | 0.56 | 0.86 | 0.68 | 8.7 s |
+| C: hybrid full ads (en) | 0.50 | 0.94 | 0.43 | 0.92 | 0.69 | 8.7 s |
 
 ## Result
 
-**A: full ads** wins on 3 of 5 quality metrics.
+No clear winner: several strategies win on the same number of quality metrics.
 
-- A: full ads is better on: context_precision, context_recall, answer_relevancy
-- B: chunks 1000/200 is better on: hit_rate, faithfulness
+- A: full ads is best on: context_recall, faithfulness
+- B: chunks 1000/200 is best on: -
+- C: hybrid full ads is best on: context_precision, answer_relevancy
 - Faster on average: B: chunks 1000/200
 
 Why (interpretation): a full ad contains its whole skill list in one document, which helps context_recall (more required skills in 4 results). Chunks are shorter and more focused, which helps context_precision but can cut a skill list in half. The numbers above show which effect is stronger on this data.
 
 ## Decision
+
+_Kept from an earlier run: check it against the numbers above._
 
 - **Agent and Skill gap & plan use A (full ads):** `config.COLLECTION_JOBS_AGENT = COLLECTION_JOBS_FULL`.
   This covers `search_job_postings`, `search_knowledge` and the majority vote in `get_occupation_requirements`.
@@ -74,7 +109,8 @@ Why (interpretation): a full ad contains its whole skill list in one document, w
 ## Limitations
 
 - **Synthetic data:** JobSet ads are generated; real ads are longer and less uniform.
-- **LLM judge:** ragas metrics are scored by an LLM (the same model that writes the answers), so scores can vary between runs and may be biased.
-- **Small test set:** 8 questions; one wrong result changes the hit rate by 12.5 points.
-- **Reference:** ESCO skill names (e.g. "use query languages") differ from ad wording, which lowers context_recall for both strategies.
+- **LLM judge:** ragas metrics are scored by an LLM (not the one that writes the answers), so scores can vary between runs.
+- **Small test set:** 28 questions; the two languages ask about the same occupations, so they are not independent samples.
+- **German questions:** the ragas judge prompts and the reference skills are English, so German scores (especially answer_relevancy) may be lower for this reason alone.
+- **Reference:** ESCO skill names (e.g. "use query languages") differ from ad wording, which lowers context_recall for all strategies.
 - **Query variants:** each strategy runs its own query translation, so the search queries can differ slightly.

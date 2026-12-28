@@ -11,7 +11,7 @@ from pypdf import PdfReader
 from nextrole import config
 from nextrole.analysis import AnalysisResult, compare_occupation
 from nextrole.export import plan_to_csv, plan_to_json, plan_to_pdf
-from nextrole.tools import learning_plan
+from nextrole.tools import learning_plan, skill_evidence
 from nextrole.tools.cv_skills import ExtractedSkills
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
 from nextrole.tools.job_search import JobHit, JobSearchResult
@@ -64,9 +64,11 @@ AD_TEXTS = {883: "We need JavaScript, HTML, CSS and Git."}
 
 @pytest.fixture(autouse=True)
 def ads(monkeypatch) -> dict[int, str]:
-    """Ad texts for the evidence check; a test can change them."""
+    """Ad texts for the evidence search; a test can change them."""
     texts = dict(AD_TEXTS)
-    monkeypatch.setattr(learning_plan, "ad_texts", lambda ad_ids: {i: texts[i] for i in ad_ids if i in texts})
+    monkeypatch.setattr(
+        skill_evidence, "role_ads", lambda occupation: {i: skill_evidence.Ad(t, set()) for i, t in texts.items()}
+    )
     return texts
 
 
@@ -112,14 +114,14 @@ def test_full_plan_input_is_unchanged():
     data = plan_input(make_analysis())
     assert data["missing_required"] == MISSING
     assert data["missing_nice_to_have"] == OPTIONAL[:MAX_OPTIONAL]
-    assert data["have"] == ["python"] and data["job_ads"] == [{"ad_id": 883, "snippet": "We need JS…"}]
+    assert data["have"] == ["python"] and data["evidence"] == []
 
 
 def test_focus_keeps_only_selected_skills_in_gap_order():
     data = plan_input(make_analysis(), ("git", "html"))
     assert data["missing_required"] == ["html", "git"]  # priority order of the gap, not of the selection
     assert data["missing_nice_to_have"] == []
-    assert data["job_ads"] and data["occupation"] == "Web and multimedia developers"
+    assert data["occupation"] == "Web and multimedia developers"
 
 
 def test_focus_ignores_skills_that_are_not_missing():
@@ -135,7 +137,7 @@ def test_create_learning_plan_sends_only_the_focus(llm):
     plan = create_learning_plan(make_analysis(), "English", focus_skills=("css",))
     assert llm[0]["missing_required"] == ["css"] and llm[0]["missing_nice_to_have"] == []
     assert [s.skill for s in plan.steps] == ["css"]
-    assert plan.steps[0].evidence_ad_ids == [883]  # made-up ad ids are still dropped
+    assert plan.steps[0].evidence_ad_ids == [883]  # not the ids of the LLM (999)
 
 
 # --- Focused plan: only the selected skills (LLM answers checked in Python) ---
@@ -240,7 +242,7 @@ def test_ad_without_the_skill_is_not_evidence(answer, ads):
     ads[883] = "We need CSS and a portfolio."
     answer(["css", "git"])  # the fake LLM cites ads 883 and 999 for every step
     plan = create_learning_plan(make_analysis(), "English")
-    assert [s.evidence_ad_ids for s in plan.steps] == [[883], []]  # 999 is not a job hit; 883 has no "git"
+    assert [s.evidence_ad_ids for s in plan.steps] == [[883], []]  # 883 has no "git"
     assert overview_rows(plan)[1]["Evidence"] == NO_EVIDENCE
 
 
@@ -262,7 +264,7 @@ def structured_plan() -> LearningPlan:
         PlanStep(skill="javascript", why="ad 918", action="Build a to-do app.", deliverables=DELIVERABLES,
                  duration_weeks=3, evidence_ad_ids=[918, 1020]),
         PlanStep(skill="git", why="Web teams work with Git every day.", action="Use Git daily.", duration_weeks=1,
-                 evidence_ad_ids=[]),
+                 evidence_status="none"),
     ])
 
 

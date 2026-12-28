@@ -84,6 +84,12 @@ ESCO_MATCH_MAX_DISTANCE = 0.8  # CV skill -> ESCO skill only if Chroma distance 
 SKILL_MATCH_MIN_SIMILARITY = 0.70
 EMBEDDING_CACHE_DB = PROJECT_ROOT / "data" / "embedding_cache.db"  # *.db is in .gitignore
 
+# --- Evidence per missing skill (tools/skill_evidence.py) ---
+EVIDENCE_ADS_PER_SKILL = 3
+EVIDENCE_SEARCH_K = 12  # hits per search (vector, BM25) before ranking
+EVIDENCE_CANDIDATES = 4  # ads per skill that the LLM checks if no ad names the skill
+EVIDENCE_QUOTE_CHARS = 200
+
 # --- Live job ads (Arbeitnow, free public API, no key) ---
 ARBEITNOW_URL = "https://www.arbeitnow.com/api/job-board-api"  # 300 ads per page, newest first
 LIVE_MAX_PAGES = 2

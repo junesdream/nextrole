@@ -11,11 +11,12 @@ SNIPPET_CHARS = 300
 
 class JobHit(BaseModel):
     """One job ad hit. score is the Chroma cosine distance (smaller = better) with vector search,
-    or the RRF score (bigger = better) with hybrid search (config.USE_HYBRID_FOR_ANALYSIS)."""
+    or the RRF score (bigger = better) with hybrid search (config.USE_HYBRID_FOR_ANALYSIS).
+    None for an ad cited as evidence of a skill (tools/skill_evidence.py)."""
 
     ad_id: int | None = None  # row index in the JobSet CSV; None for live ads
     esco_label: str | None = None  # None for a live ad without an assigned occupation
-    score: float      # RRF score (bigger = better) with hybrid search, else Chroma distance (lower = better)
+    score: float | None = None  # RRF score (bigger = better) with hybrid search, else Chroma distance
     snippet: str      # ad start, at most SNIPPET_CHARS chars, ends at a word + "…" (live ads: plain text, no HTML)
     source: str = "JobSet"    # "JobSet" or "Arbeitnow"
     url: str | None = None    # live ads only

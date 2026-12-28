@@ -767,3 +767,21 @@ the step.
 **Threshold:** 0.70 is a start value and has not been measured. A false match hides a real gap, so choose it from the false matches first.
 
 **Limits:** A name embedding measures how close two names are, not whether one skill includes the other: a tool and its practice ("Jest", "test automation") can score lower than two different languages ("Java", "JavaScript"). The cost is estimated because the embeddings client returns no token count. Saved analyses keep their old matches until the profile changes.
+
+## Step 72: Job ad evidence per missing skill
+
+**What:**
+- Each missing required skill gets its own job ads from the matched occupation (`tools/skill_evidence.py`):
+  1. **Keyword:** every ad of the occupation is searched for the skill name as a whole word, also without a qualifier in brackets. No API call.
+  2. **Only for skills that no ad names:** vector and BM25 search (RRF) give up to 4 candidate ads per skill. One LLM call checks all of them; a match counts only with a quote that is really in the ad.
+- The names are embedded in one batched, cached call. Both calls use the request's key and count towards the budget.
+- At most 3 ads per skill, shown with a quote next to the skill (skill gap, missing list of the plan page, plan steps, PDF).
+- The pipeline step `search_job_postings` keeps its name but now runs this search; `jobs` (the sources) are the cited ads.
+- The LLM no longer picks evidence: `ad_id`s are set by code, and the plan gets the ads and quotes as input.
+- "no supporting ad" only after a full search. A compared occupation runs only the free keyword search until a plan is made for it; its open skills are shown as not checked. A failed API call fails the step instead of saying there is no ad.
+
+**Why:** One 5-ad search per role could rarely support every skill, so most plan steps said "no supporting ad" although other ads of the occupation mentioned the skill.
+
+**Alternative:** One search per skill without a check. Rejected, because the closest ad is not necessarily an ad that mentions the skill. An LLM check of all ads was rejected because of the cost.
+
+**Limits:** Other wordings are only found in the top 4 candidates, so "no supporting ad" is not exhaustive for them. A name match is not judged for its meaning. Only required skills get evidence. The LLM check shares the 30 s step timeout. Saved results show no evidence in the missing list until the analysis runs again (a new plan for them searches the ads then).

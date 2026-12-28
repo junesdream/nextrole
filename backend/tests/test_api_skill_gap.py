@@ -9,9 +9,8 @@ from nextrole import analysis, config, profiles, users
 from nextrole.api import auth
 from nextrole.api.main import app
 from nextrole.rag import embedding_cache
-from nextrole.tools import job_ad
+from nextrole.tools import job_ad, skill_evidence
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
-from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import CoveredSkill, SkillCoverage
 
@@ -42,11 +41,11 @@ def fakes(tmp_path, monkeypatch):
         query="Web developer", occupation="Web developers", esco_id=1, match_score=0.8, ad_count=40,
         required=["python", "use query languages", "docker"], optional=["aws"], votes={"Web developers": 16},
     )
-    jobs = JobSearchResult(query="Web developer", hits=[JobHit(ad_id=7, score=0.2, snippet="We need Python")])
+    ads = {7: skill_evidence.Ad("We need Python and Docker.", set())}
+    monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: ads)
     monkeypatch.setattr(analysis, "map_to_esco", fake_mapping)
     monkeypatch.setattr(analysis, "get_occupation_requirements", lambda role: requirements)
     monkeypatch.setattr(analysis, "check_skill_coverage", fake_coverage)
-    monkeypatch.setattr(analysis, "search_job_postings", lambda role, esco_label=None: jobs)
     monkeypatch.setattr(job_ad, "map_to_esco", fake_mapping)
     monkeypatch.setattr(job_ad, "check_skill_coverage", fake_coverage)
     monkeypatch.setattr(
@@ -82,6 +81,7 @@ def test_skill_gap_with_sources_and_cost():
     assert body["optional_missing"] == ["aws"]
     assert body["covered"][0]["covered_by"] == "SQL"
     assert body["sources"][0]["ad_id"] == 7
+    assert body["evidence"][0]["skill"] == "docker" and body["evidence"][0]["ads"][0]["ad_id"] == 7
     assert body["job_ad"] is None
     assert client.get("/usage").json()["cost_usd"] > 0
 

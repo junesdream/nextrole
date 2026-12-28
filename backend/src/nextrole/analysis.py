@@ -16,13 +16,18 @@ from nextrole.tools.esco_mapping import (
     normalized_skills,
     skill_names,
 )
-from nextrole.tools.job_search import JobSearchResult, search_job_postings
+from nextrole.tools.job_search import JobSearchResult
 from nextrole.tools.occupation import (
     OccupationRequirements,
     get_occupation_requirements,
     requirements_for_occupation,
 )
 from nextrole.tools.skill_coverage import SkillCoverage, check_skill_coverage
+from nextrole.tools.skill_evidence import (
+    SkillEvidence,
+    keyword_evidence,
+    search_evidence,
+)
 from nextrole.tools.skill_gap import SkillGap, compute_skill_gap
 from nextrole.tools.skill_match import MatchedSkill, match_skills, unmatched
 
@@ -38,7 +43,8 @@ class AnalysisResult(BaseModel):
     # Equal or similar names, for the matched and the other voted occupations (compare_occupation)
     matches: list[MatchedSkill] = []
     gap: SkillGap
-    jobs: JobSearchResult
+    evidence: list[SkillEvidence] = []  # job ads per missing skill
+    jobs: JobSearchResult  # the ads cited in evidence
     step_durations: dict[str, float]  # step name -> seconds
 
 
@@ -106,14 +112,15 @@ def compare_occupation(result: AnalysisResult, occupation: str) -> AnalysisResul
 
     No API call: the user skills are the ESCO-mapped CV skills plus the stored name matches and the skills
     the coverage check counted for the matched occupation (coverage is not checked again).
-    Job ads: only the analysis hits of that occupation (the search was for the matched one, so usually none).
+    Evidence: only ads that name a skill (keyword search), the other skills are "unchecked".
     """
     requirements = requirements_for_occupation(occupation, result.target_role, result.occupation.votes)
     counted = [s.required_skill for s in [*result.matches, *result.coverage.covered]]
     user_skills = normalized_skills(result.mapping) + counted
     gap = compute_skill_gap(user_skills, requirements.required, requirements.optional)
     jobs = result.jobs.model_copy(update={"hits": [h for h in result.jobs.hits if h.esco_label == occupation]})
-    return result.model_copy(update={"occupation": requirements, "gap": gap, "jobs": jobs})
+    evidence = keyword_evidence(gap.missing, occupation)
+    return result.model_copy(update={"occupation": requirements, "gap": gap, "jobs": jobs, "evidence": evidence})
 
 
 class StepError(BaseModel):
@@ -132,6 +139,7 @@ class AnalysisProgress(BaseModel):
     coverage: SkillCoverage | None = None
     matches: list[MatchedSkill] = []  # set together with coverage
     gap: SkillGap | None = None
+    evidence: list[SkillEvidence] = []  # set together with jobs
     jobs: JobSearchResult | None = None
     step_durations: dict[str, float] = {}
     error: StepError | None = None  # step that failed in the last run
@@ -202,8 +210,8 @@ def _run_step(step: str, p: AnalysisProgress, cv_text: str, run_config: Runnable
         counted = [s.required_skill for s in [*p.matches, *p.coverage.covered]]
         return compute_skill_gap(normalized_skills(p.mapping) + counted, p.occupation.required, p.occupation.optional)
     if step == "search_job_postings":
-        # Only ads of the matched occupation, so they fit the requirements above
-        return search_job_postings(p.target_role, esco_label=p.occupation.occupation)
+        # Ads of the matched occupation, so they fit the requirements above
+        return search_evidence(p.gap.missing, p.occupation.occupation, p.target_role, run_config)
     raise ValueError(f"Unknown step {step!r}")
 
 
@@ -238,6 +246,8 @@ def run_analysis_steps(
         seconds = perf_counter() - start
         if step == "check_skill_coverage":
             progress.matches, out = out
+        elif step == "search_job_postings":
+            progress.evidence, out = out
         setattr(progress, _STEP_FIELDS[step], out)
         progress.step_durations[step] = seconds
         logger.info("done in %.1fs", seconds, extra={"step": step})

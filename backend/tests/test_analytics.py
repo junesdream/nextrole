@@ -15,7 +15,6 @@ from nextrole.monitoring import UsageTracker, log_event, set_event_context, user
 from nextrole.runtime import use_session
 from nextrole.tools.cv_skills import ExtractedSkills
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
-from nextrole.tools.job_search import JobSearchResult
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import SkillCoverage
 
@@ -136,8 +135,6 @@ def test_analysis_event_without_cv_or_role(events_file, monkeypatch):
         matches=[SkillMatch(cv_skill="Python", esco_skill="Python", distance=0.1, matched=True)]))
     monkeypatch.setattr(analysis, "get_occupation_requirements", lambda role: occupation)
     monkeypatch.setattr(analysis, "check_skill_coverage", lambda *args: SkillCoverage(covered=[]))
-    monkeypatch.setattr(analysis, "search_job_postings",
-                        lambda role, esco_label=None: JobSearchResult(query=role, hits=[]))
 
     analysis.run_analysis(CV, "my secret role")
 

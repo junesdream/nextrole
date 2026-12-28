@@ -2,17 +2,21 @@
 
 import { useState } from "react";
 
+import { EvidenceNote } from "@/components/skill-gap/evidence";
 import { Button } from "@/components/ui/button";
+import type { SkillEvidence } from "@/lib/api";
 
 type Props = {
   missing: string[]; // in gap priority order
+  evidence: SkillEvidence[];
   max: number;
   disabled: boolean;
   onUpdate: (skills: string[]) => void;
 };
 
 // The missing skills with checkboxes, to focus the plan on some of them
-export function FocusPicker({ missing, max, disabled, onUpdate }: Props) {
+export function FocusPicker(props: Props) {
+  const { missing, evidence, max, disabled, onUpdate } = props;
   const [checked, setChecked] = useState<string[]>([]);
   const selected = missing.filter((skill) => checked.includes(skill));
 
@@ -40,6 +44,12 @@ export function FocusPicker({ missing, max, disabled, onUpdate }: Props) {
               />
               {skill}
             </label>
+            {/* Outside the label: opening the quotes must not tick the box */}
+            <div className="pl-6">
+              <EvidenceNote
+                evidence={evidence.find((e) => e.skill === skill)}
+              />
+            </div>
           </li>
         ))}
       </ul>

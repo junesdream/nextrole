@@ -49,7 +49,7 @@ What makes it special: every step shows its evidence or says "no supporting ad",
 | 🧪 **RAG evaluation + A/B + hybrid search** | `rag_eval.py`: hit rate + 4 RAGAs metrics for A = full ads, B = chunks 1000/200, C = hybrid (BM25 + vector, Reciprocal Rank Fusion). Agent and analysis use A; chat `search_knowledge` and the knowledge base page use hybrid ([report](docs/rag-evaluation.md)). |
 | 🏷️ **ESCO skill mapping** | CV skills are mapped to ESCO skill names (one batch embedding call, distance threshold 0.8). |
 | 📊 **Skill gap + coverage check** | An LLM marks required skills already covered by your skills (e.g. "SQL" covers "use query languages") before a deterministic gap calculation. |
-| 🗺️ **Structured learning plan** | Max. 6 steps, each with skill, why, one-sentence action, **deliverables** (checklist), duration in weeks and the supporting `ad_id`s. An **overview table** (Skill · Weeks · Evidence) comes first; a **coverage caption** names missing skills that got no step. |
+| 🗺️ **Structured learning plan** | Max. 6 steps, each with skill, why, one-sentence action, **deliverables** (checklist), duration in weeks and the job ads that mention the skill (`ad_id` + quote). An **overview table** (Skill · Weeks · Evidence) comes first; a **coverage caption** names missing skills that got no step. |
 | 🎯 **Focused plan** (Oleg 5A) | Tick missing skills → **Update plan for selected skills**, or go back to the full plan. A Python filter keeps only steps for the selected skills; same selection = cached, no second LLM call. |
 | 📈 **Click-to-compare chart** (Oleg 5B) | Click a bar in the occupation votes chart to see your gap against that occupation (no LLM call). The plan only changes when you click "Update plan". |
 | 🌍 **Multi-language** | English, Deutsch, Español, Italiano, Français; the knowledge base stays English, answers come in your chosen language. |
@@ -221,7 +221,7 @@ flowchart TD
 | `file_text.py` / `tool_summary.py` | Text of uploaded files and the job ad message; one summary line per tool call |
 | `agent.py` | LangChain v1 agent with 9 tools (3 in job ad turns); `run_chat` (CLI) and `run_chat_stream` (live UI events) |
 | `analysis.py` | Fixed analysis pipeline with step timing, partial results and resume; occupation comparison for the chart |
-| `tools/` | Domain tools: CV skills, ESCO mapping, occupation requirements, skill coverage, skill gap, job search, learning plan |
+| `tools/` | Domain tools: CV skills, ESCO mapping, occupation requirements, skill coverage, skill gap, job ad evidence per missing skill, job search, learning plan |
 | `rag/` | `retriever.py` (Chroma), `query_translation.py` (language detection, translation, multi-query), `hybrid.py` (BM25 + RRF) |
 | `integrations/` | `context7.py` (remote MCP client), `github_issues.py` (GitHub REST API, idempotency key, issue drafts) |
 | `mcp_server.py` | Own MCP server over stdio (4 tools) |
@@ -487,7 +487,7 @@ uv run python -m nextrole.evaluation.security_check      # guard + CV injection 
 | System prompt rules | Prompt | Off-topic requests (career topics only) and injections that pass the guard |
 | CV as data | Prompt + message roles | Instructions hidden in the CV (CV only in the user message; only length-checked, max. 20,000 chars) |
 | Structured output | Pydantic | Injected text changing the output format |
-| No invented URLs | Prompt + post-filter | Invented URLs and course names; `ad_id`s and covered skills not in the input are removed |
+| No invented URLs | Prompt + post-filter | Invented URLs and course names; covered skills not in the input are removed; evidence `ad_id`s are set by code, and a quote must be in the ad |
 | Rate limit + budget (`user_limits.py`) | Per account | Cost abuse: 5 requests/min, USD 0.50 per day; login attempts limited per IP |
 | Accounts (`users.py`) | bcrypt, same error message, per-user queries | Password leaks, user enumeration, reading another user's memory |
 | Human-in-the-loop for GitHub | No create tool for the agent; preview + confirm | An LLM creating issues on its own; duplicates (idempotency key) |
@@ -504,7 +504,7 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **ESCO names differ from CV words:** "SQL" did not match "use query languages", so the gap listed SQL as missing → added an LLM coverage check before the gap calculation.
 - **"AI Engineer" is not an ISCO occupation:** searching the occupations collection gave a wrong match → the occupation is chosen by majority vote over the top 20 job ad hits.
 - **Chroma always returns a hit:** without a threshold, "FastAPI" became "Swift" → CV skills map to ESCO only if the distance is ≤ 0.8.
-- **Speed:** an analysis takes some time, mostly two LLM calls (coverage check and learning plan); the duration of each step is shown live, and a saved plan is shown again without a new call.
+- **Speed:** an analysis takes some time, mostly the LLM calls (coverage check, evidence check, learning plan); the duration of each step is shown live, and a saved plan is shown again without a new call.
 - **Synthetic data:** JobSet ads are generated, so skill shares are indicative, not real market statistics.
 - **Generation leftovers in JobSet:** some ads start with "Here is a rewritten job description..."; one ad contained only that line (removed by the 200-char minimum), others remain.
 - **Placeholders in JobSet:** some ads contain template placeholders like "[Insert Salary]" (6 ads), "[Insert Date]" or "[Insert Location]".
@@ -515,7 +515,7 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **Hybrid search is not always better:** it helps keyword queries ("SAP R3", "PHP") but had lower context recall for natural-language questions (0.50 vs. 0.75) → analysis and plan keep vector search.
 - **Arbeitnow promo line:** Arbeitnow appends a rotating promo line, so every ad looked "updated" → content hash over normalized title, company, location and description without the promo line.
 - **LLM added unselected skills to a focused plan** (4 steps for 2 selected skills) → a Python filter after the LLM call keeps only the selected skills and warns about selected skills without a step.
-- **Evidence per role, not per skill:** job ads are retrieved for the target role, not for each skill, so many plan steps honestly show "no supporting ad".
+- **Evidence per skill is not exhaustive for other wordings:** every ad of the matched occupation is searched for the skill name, but if none names it, only the 4 closest ads are checked by the LLM before the app says "no supporting ad". A name match is not judged for meaning (e.g. "no Docker needed" counts).
 - **CV skill extraction is not fully deterministic:** two analyses of the same CV can extract slightly different skills.
 - **Max. 6 plan steps:** a full plan can leave missing skills out; the coverage caption names them.
 - **GitHub idempotency key must not depend on LLM output:** the first key used plan content, so a regenerated plan would have created a duplicate → key = user + target role + ESCO skill name only.
@@ -527,12 +527,12 @@ Test report: [docs/security-tests.md](docs/security-tests.md)
 - **No image-only PDFs or screenshots for job ads:** the chat reads text from PDF and TXT files only; a scanned PDF or a screenshot has no text to read.
 - **No learning plan for a specific job ad yet:** the job ad comparison is not used for the learning plan.
 - **Related skills can still be missed.** Equal names, similar names (embedding similarity, `SKILL_MATCH_MIN_SIMILARITY`) and, for required skills, an LLM check count; in the job ad comparison that check accepts only the same skill, a direct synonym or an abbreviation. Name similarity does not know that a tool belongs to a practice, so "Jest" may not count as "test automation". The threshold is not measured yet: run `uv run python -m nextrole.evaluation.skill_match_eval`.
+
 ---
 
 ## 🔭 Next Steps
 
 - Oleg's challenges 1, 2, 6 and 9
-- Evidence per skill: search job ads for each plan step instead of only for the role
 - Larger RAG test set and a second judge model
 - More stable skill extraction (e.g. reuse the extracted skills of the same CV; gpt-5-mini accepts no temperature setting)
 - Filter JobSet generation leftovers ("Here is a rewritten job description...") in data prep

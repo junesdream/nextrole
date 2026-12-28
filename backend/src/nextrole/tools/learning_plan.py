@@ -3,23 +3,28 @@ import json
 import re
 
 import openai
-import pandas as pd
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from nextrole import config
 from nextrole.analysis import AnalysisResult
 from nextrole.llm import invoke_structured
 from nextrole.monitoring import logger
 from nextrole.prompts import LEARNING_PLAN_FOCUS_SYSTEM, LEARNING_PLAN_SYSTEM
+from nextrole.tools.skill_evidence import (
+    AdEvidence,
+    EvidenceStatus,
+    SkillEvidence,
+    find_evidence,
+)
 
 MAX_OPTIONAL = 10  # only the most common nice-to-have skills go to the LLM
 MAX_FOCUS_SKILLS = 6  # a plan has at most 6 steps (see the prompts)
 STEP = "create_learning_plan"
 MAX_DELIVERABLES = 5  # the prompts ask for 2-5
-NO_EVIDENCE = "no supporting ad"
+NO_EVIDENCE = "no supporting ad"  # only if the ads were searched and none mentions the skill
+NOT_CHECKED = "not checked"  # e.g. plans saved before evidence was searched per skill
 # Full plan in another language: "Translated name (ESCO name)"; also a duplicate like "Java (java)"
 _ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
 
@@ -37,7 +42,10 @@ class PlanStep(BaseModel):
     action: str                 # one short sentence: the concrete task
     deliverables: list[str] = Field(default_factory=list)  # 2-5 short items to show when done
     duration_weeks: int
-    evidence_ad_ids: list[int]  # ad_ids from the analysis job hits
+    # Evidence is set from the search per skill, never by the LLM
+    evidence_ad_ids: SkipJsonSchema[list[int]] = Field(default_factory=list)
+    evidence_ads: SkipJsonSchema[list[AdEvidence]] = Field(default_factory=list)
+    evidence_status: SkipJsonSchema[EvidenceStatus] = "unchecked"
     # Learning resources the user accepted (Context7); not in the LLM schema
     resources: SkipJsonSchema[list[dict]] = Field(default_factory=list)
 
@@ -63,8 +71,10 @@ def step_deliverables(step: PlanStep) -> list[str]:
 
 
 def evidence_text(step: PlanStep) -> str:
-    """Evidence of a step for the UI: "ad 918, ad 1020", or "no supporting ad"."""
-    return ", ".join(f"ad {a}" for a in step.evidence_ad_ids) or NO_EVIDENCE
+    """Evidence of a step for the UI: "ad 918, ad 1020", "no supporting ad" or "not checked"."""
+    if step.evidence_ad_ids:
+        return ", ".join(f"ad {a}" for a in step.evidence_ad_ids)
+    return NO_EVIDENCE if getattr(step, "evidence_status", None) == "none" else NOT_CHECKED
 
 
 def overview_rows(plan: LearningPlan) -> list[dict]:
@@ -119,17 +129,15 @@ def keep_plan_steps(plan: LearningPlan, skills: list[str], kind: str = "selected
     return plan.model_copy(update={"steps": kept})
 
 
-def ad_texts(ad_ids: set[int]) -> dict[int, str]:
-    """Full JobSet ad texts by ad_id (row index in config.JOBSET_CSV, as in the ingest)."""
-    if not ad_ids:
-        return {}
-    ads = pd.read_csv(config.JOBSET_CSV, usecols=["job_ad"])["job_ad"]
-    return {i: str(ads[i]) for i in ad_ids if i in ads.index}
-
-
-def supported_ad_ids(skill: str, ad_ids: list[int], texts: dict[int, str]) -> list[int]:
-    """The ad_ids whose ad text contains the skill label (case-insensitive). Only filters, never adds."""
-    return [i for i in ad_ids if i in texts and _norm(skill) in texts[i].casefold()]
+def planned_evidence(
+    analysis: AnalysisResult, skills: list[str], run_config: RunnableConfig | None = None
+) -> dict[str, SkillEvidence]:
+    """Evidence per planned skill: from the analysis, else searched now (e.g. an occupation picked in the chart)."""
+    known = {_norm(e.skill): e for e in analysis.evidence if e.status != "unchecked"}
+    open_skills = [s for s in skills if _norm(s) not in known]
+    for entry in find_evidence(open_skills, analysis.occupation.occupation, run_config):
+        known[_norm(entry.skill)] = entry
+    return {s: known[_norm(s)] for s in skills}
 
 
 def unplanned_skills(plan: LearningPlan, skills: list[str]) -> list[str]:
@@ -138,8 +146,13 @@ def unplanned_skills(plan: LearningPlan, skills: list[str]) -> list[str]:
     return [s for s in skills if _norm(s) not in have]
 
 
-def plan_input(analysis: AnalysisResult, focus_skills: list[str] | tuple[str, ...] = ()) -> dict:
-    """The data the LLM gets. With focus_skills: only these missing skills (see focus_plan_skills), no nice-to-have."""
+def plan_input(
+    analysis: AnalysisResult,
+    focus_skills: list[str] | tuple[str, ...] = (),
+    evidence: list[SkillEvidence] | None = None,
+) -> dict:
+    """The data the LLM gets. With focus_skills: only these missing skills (see focus_plan_skills), no nice-to-have.
+    evidence: default analysis.evidence."""
     missing = analysis.gap.missing
     optional = analysis.gap.optional_missing[:MAX_OPTIONAL]
     if focus_skills:
@@ -147,6 +160,7 @@ def plan_input(analysis: AnalysisResult, focus_skills: list[str] | tuple[str, ..
         if not missing:
             raise ValueError("None of the selected skills is a missing skill.")
         optional = []
+    by_skill = {_norm(e.skill): e for e in (analysis.evidence if evidence is None else evidence)}
     # Compact input: the full optional list can have hundreds of skills
     return {
         "target_role": analysis.target_role,
@@ -155,8 +169,9 @@ def plan_input(analysis: AnalysisResult, focus_skills: list[str] | tuple[str, ..
         "have": analysis.gap.have,
         "missing_required": missing,
         "missing_nice_to_have": optional,
-        "job_ads": [
-            {"ad_id": h.ad_id, "snippet": h.snippet} for h in analysis.jobs.hits
+        "evidence": [
+            {"skill": s, "ads": [{"ad_id": a.ad_id, "quote": a.quote} for a in by_skill[_norm(s)].ads]}
+            for s in missing if _norm(s) in by_skill and by_skill[_norm(s)].ads
         ],
     }
 
@@ -170,10 +185,12 @@ def create_learning_plan(
     """Plan for all missing skills, or only for focus_skills (a selection of analysis.gap.missing).
 
     Every plan keeps only one step per planned skill, named exactly as in the gap (focused: the selected skills,
-    full: gap.missing); see unplanned_skills for skills the LLM left out. A step keeps an ad_id as evidence only
-    if that ad's text contains the skill.
+    full: gap.missing); see unplanned_skills for skills the LLM left out. The evidence of a step comes from the
+    search per skill (planned_evidence), not from the LLM.
     """
-    data = plan_input(analysis, focus_skills)
+    missing = focus_plan_skills(analysis, focus_skills) if focus_skills else analysis.gap.missing
+    evidence = planned_evidence(analysis, missing, run_config)
+    data = plan_input(analysis, focus_skills, list(evidence.values()))
     system = LEARNING_PLAN_FOCUS_SYSTEM if focus_skills else LEARNING_PLAN_SYSTEM
 
     messages = [
@@ -187,15 +204,10 @@ def create_learning_plan(
             f"LLM call for the learning plan failed ({type(e).__name__}): {e}"
         ) from e
 
-    if focus_skills:
-        plan = keep_plan_steps(plan, data["missing_required"])
-    else:
-        plan = keep_plan_steps(plan, analysis.gap.missing, kind="missing")
-
-    # Drop ad_ids the LLM made up (not in the job hits) and ads that do not mention the skill
-    known = {h.ad_id for h in analysis.jobs.hits if h.ad_id is not None}
-    texts = ad_texts(known & {i for step in plan.steps for i in step.evidence_ad_ids})
+    plan = keep_plan_steps(plan, missing, kind="selected" if focus_skills else "missing")
     for step in plan.steps:
-        step.evidence_ad_ids = supported_ad_ids(step.skill, [i for i in step.evidence_ad_ids if i in known], texts)
+        found = evidence[step.skill]  # keep_plan_steps names every step exactly as in missing
+        step.evidence_status, step.evidence_ads = found.status, found.ads
+        step.evidence_ad_ids = [ad.ad_id for ad in found.ads]
         step.deliverables = [d.strip() for d in step.deliverables if d.strip()][:MAX_DELIVERABLES]
     return plan

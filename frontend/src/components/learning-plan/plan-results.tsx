@@ -37,6 +37,7 @@ export function PlanResults(props: Props) {
                 // One selection per shown occupation
                 key={gap.occupation}
                 missing={gap.missing}
+                evidence={gap.evidence}
                 max={view.max_focus_skills}
                 disabled={busy || stale}
                 onUpdate={(skills) => onPlan(skills, gap.occupation)}

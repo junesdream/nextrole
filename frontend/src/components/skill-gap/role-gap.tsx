@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 
+import { MissingList } from "@/components/skill-gap/evidence";
 import {
   CoveredList,
   MatchList,
@@ -90,7 +91,7 @@ export function RoleGap({
       {renderMissing ? (
         renderMissing(gap)
       ) : (
-        <SkillList title="Missing (required)" skills={gap.missing} />
+        <MissingList skills={gap.missing} evidence={gap.evidence} />
       )}
       <SkillList
         title="Missing (nice to have)"

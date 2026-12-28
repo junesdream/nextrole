@@ -13,7 +13,6 @@ from nextrole.rag import embedding_cache
 from nextrole.runtime import set_usage_tracker, use_session
 from nextrole.tools import job_ad
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch, skill_names
-from nextrole.tools.job_search import JobSearchResult
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import SkillCoverage
 from nextrole.tools.skill_match import match_skills, unmatched
@@ -155,7 +154,6 @@ def test_analysis_counts_similar_skills_also_for_other_occupations(calls, monkey
                         lambda label, query, votes: requirements(label, ["test automation"]))
     monkeypatch.setattr(analysis, "check_skill_coverage",
                         lambda user, required, run_config=None: checked.append(required) or SkillCoverage(covered=[]))
-    monkeypatch.setattr(analysis, "search_job_postings", lambda role, esco_label=None: JobSearchResult(query=role, hits=[]))
     start = analysis.AnalysisProgress(target_role="Developer", extracted={"skills": ["CI", "Jest"]})
 
     progress = analysis.run_analysis_steps("", "Developer", start)

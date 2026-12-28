@@ -8,6 +8,9 @@ export function Sources({
   sources: JobSource[];
   scoreLabel: string;
 }) {
+  if (sources.length === 0) {
+    return null;
+  }
   return (
     <details>
       <summary className="cursor-pointer text-primary">
@@ -17,8 +20,9 @@ export function Sources({
         {sources.map((source) => (
           <li key={source.ad_id}>
             <p className="font-medium">
-              Ad {source.ad_id} · {source.esco_label} · {scoreLabel}{" "}
-              {source.score.toFixed(3)}
+              Ad {source.ad_id} · {source.esco_label}
+              {source.score !== null &&
+                ` · ${scoreLabel} ${source.score.toFixed(3)}`}
             </p>
             <p className="text-muted-foreground">{source.snippet}</p>
           </li>

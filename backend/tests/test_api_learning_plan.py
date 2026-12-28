@@ -9,9 +9,8 @@ from langchain_core.messages import AIMessage
 from nextrole import analysis, config, profiles, users
 from nextrole.api import auth, plan_view
 from nextrole.api.main import app
-from nextrole.tools import learning_plan
+from nextrole.tools import learning_plan, skill_evidence
 from nextrole.tools.esco_mapping import EscoMapping, SkillMatch
-from nextrole.tools.job_search import JobHit, JobSearchResult
 from nextrole.tools.learning_plan import LearningPlan, PlanStep
 from nextrole.tools.occupation import OccupationRequirements
 from nextrole.tools.skill_coverage import SkillCoverage
@@ -47,9 +46,7 @@ def fakes(tmp_path, monkeypatch):
         query="Web developer", occupation="Web developers", esco_id=1, match_score=0.8, ad_count=40,
         required=["python", "docker", "linux"], optional=["aws"], votes={"Web developers": 16},
     )
-    jobs = JobSearchResult(query="Web developer", hits=[
-        JobHit(ad_id=7, esco_label="Web developers", score=0.2, snippet="We need docker")
-    ])
+    ads = {7: skill_evidence.Ad("We need docker", set())}
     mapping = lambda skills: EscoMapping(
         matches=[SkillMatch(cv_skill=s, esco_skill=s, distance=0.0, matched=True) for s in skills]
     )
@@ -61,9 +58,8 @@ def fakes(tmp_path, monkeypatch):
     monkeypatch.setattr(analysis, "map_to_esco", mapping)
     monkeypatch.setattr(analysis, "get_occupation_requirements", lambda role: requirements)
     monkeypatch.setattr(analysis, "check_skill_coverage", coverage)
-    monkeypatch.setattr(analysis, "search_job_postings", lambda role, esco_label=None: jobs)
+    monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: ads)
     monkeypatch.setattr(learning_plan, "invoke_structured", fake_plan)
-    monkeypatch.setattr(learning_plan, "ad_texts", lambda ids: {7: "We need docker"})
 
 
 def login(username="alice", skills=("Python",)) -> TestClient:
@@ -104,8 +100,10 @@ def test_plan_is_created_saved_and_costs_once():
     body = client.post("/learning-plan", json={}).json()
     result = body["result"]
     assert [s["skill"] for s in result["steps"]] == ["docker", "linux"]
-    assert result["steps"][0]["evidence"] == "ad 7"  # the made-up ad 999 is dropped
+    assert result["steps"][0]["evidence"] == "ad 7"  # from the search, not the LLM's ids
+    assert result["steps"][0]["ads"][0]["quote"] == "We need docker"
     assert result["steps"][1]["evidence"] == "no supporting ad"
+    assert [(e["skill"], e["status"]) for e in result["evidence"]] == [("docker", "found"), ("linux", "none")]
     assert result["sources"][0]["ad_id"] == 7
     assert result["votes"] == {"Web developers": 16}
     assert [s["status"] for s in body["run_steps"]] == ["done"] * 7

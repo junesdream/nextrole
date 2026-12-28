@@ -28,8 +28,22 @@ export type ProfileUpdate = Profile & {
 export type JobSource = {
   ad_id: number | null;
   esco_label: string | null;
-  score: number;
+  score: number | null; // null for ads cited as evidence
   snippet: string;
+};
+
+// One job ad that mentions a skill
+export type AdEvidence = {
+  ad_id: number;
+  quote: string;
+  method: "keyword" | "verified"; // skill named in the ad, or other words checked by the AI
+};
+
+// "unchecked": only the search by name ran, and no ad names the skill
+export type SkillEvidence = {
+  skill: string;
+  status: "found" | "none" | "unchecked";
+  ads: AdEvidence[];
 };
 
 export type JobAdComparison = {
@@ -64,6 +78,7 @@ export type OccupationGap = {
   missing: string[];
   optional_missing: string[];
   matches: MatchedSkill[];
+  evidence: SkillEvidence[]; // job ads per missing skill
 };
 
 // The gap against the matched occupation, plus everything around it

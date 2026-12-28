@@ -5,6 +5,14 @@ import pytest
 
 from nextrole import config
 from nextrole.rag import embedding_cache
+from nextrole.tools import skill_evidence
+
+
+@pytest.fixture(autouse=True)
+def no_job_ads(monkeypatch):
+    """The evidence search reads no CSV and no vector DB; tests of it set their own ads."""
+    monkeypatch.setattr(skill_evidence, "role_ads", lambda occupation: {})
+    monkeypatch.setattr(skill_evidence, "semantic_candidates", lambda skills, occupation, ads: {})
 
 
 @pytest.fixture(autouse=True)

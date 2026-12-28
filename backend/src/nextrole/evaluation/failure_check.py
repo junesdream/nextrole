@@ -98,8 +98,9 @@ class MockedSteps:
                 SkillMatch(cv_skill=s, esco_skill=s, distance=0.1, matched=True) for s in skills]),
             "get_occupation_requirements": lambda role: occupation,
             "check_skill_coverage": lambda *args: SkillCoverage(covered=[]),
-            "search_job_postings": lambda role, esco_label=None: JobSearchResult(query=role, hits=[]),
+            "search_evidence": lambda *args: ([], JobSearchResult(query="Web developer", hits=[])),
         }
+        step_names = {"search_evidence": "search_job_postings"}  # calls are counted per step
 
         def counted(name, fn):
             def wrapper(*args, **kwargs):
@@ -107,7 +108,7 @@ class MockedSteps:
                 return fn(*args, **kwargs)
             return wrapper
 
-        patches = [patch.object(analysis, name, counted(name, fn)) for name, fn in fakes.items()]
+        patches = [patch.object(analysis, name, counted(step_names.get(name, name), fn)) for name, fn in fakes.items()]
         patches.append(patch.object(analysis, "match_skills", lambda *args: []))  # no embedding calls, not a step
         for p in patches:
             p.start()

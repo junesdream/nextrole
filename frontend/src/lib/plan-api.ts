@@ -8,6 +8,7 @@ import {
   postPaid,
   request,
   streamPaid,
+  type AdEvidence,
   type CoveredSkill,
   type JobSource,
   type OccupationGap,
@@ -28,6 +29,7 @@ export type PlanStep = {
   action: string;
   deliverables: string[];
   evidence: string;
+  ads: AdEvidence[];
   resources: { title: string; url: string }[];
   issue_title: string;
   issue_body: string;

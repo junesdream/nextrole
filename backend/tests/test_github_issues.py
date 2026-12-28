@@ -81,8 +81,10 @@ def events(path: Path) -> list[dict]:
 
 
 def step(skill: str = "javascript", evidence: list[int] | None = None) -> PlanStep:
+    ids = [918] if evidence is None else evidence
     return PlanStep(skill=skill, why="Every web team uses it.", action="Build a to-do app.",
-                    deliverables=DELIVERABLES, duration_weeks=3, evidence_ad_ids=[918] if evidence is None else evidence)
+                    deliverables=DELIVERABLES, duration_weeks=3, evidence_ad_ids=ids,
+                    evidence_status="found" if ids else "none")
 
 
 # --- Module: key, body, create, find ---

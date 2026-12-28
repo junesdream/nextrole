@@ -8,7 +8,7 @@ from fpdf import FPDF
 
 from nextrole import config
 from nextrole.analysis import AnalysisResult
-from nextrole.tools.learning_plan import LearningPlan, step_deliverables
+from nextrole.tools.learning_plan import LearningPlan, evidence_text, step_deliverables
 from nextrole.tools.occupation import match_hits
 
 ROLE_NAMES = {"user": "You", "assistant": "NextRole"}
@@ -115,15 +115,19 @@ def plan_to_pdf(plan: LearningPlan, analysis: AnalysisResult) -> bytes:
             paragraph("Deliverables:")
             for item in deliverables:
                 paragraph(f"- {item}")
-        if step.evidence_ad_ids:
-            paragraph("Evidence: " + ", ".join(f"ad {a}" for a in step.evidence_ad_ids), "I")
+        paragraph(f"Evidence: {evidence_text(step)}", "I")
+        for ad in getattr(step, "evidence_ads", []):
+            paragraph(f'Ad {ad.ad_id}: "{ad.quote}"', "I")
         for r in step.resources:
             paragraph(f"Resource: {r['title']} ({r['url']})")
         pdf.ln(3)
 
-    heading("Sources", 14)
+    if analysis.jobs.hits:
+        heading("Sources", 14)
     for h in analysis.jobs.hits:
-        paragraph(f"Ad {h.ad_id} - {h.esco_label} ({config.SCORE_LABEL} {h.score:.3f})", "B")
+        # Cited ads have no score (analyses saved earlier do)
+        score = "" if h.score is None else f" ({config.SCORE_LABEL} {h.score:.3f})"
+        paragraph(f"Ad {h.ad_id} - {h.esco_label}{score}", "B")
         paragraph(h.snippet)
         pdf.ln(2)
 

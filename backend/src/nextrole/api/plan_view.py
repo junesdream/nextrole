@@ -23,6 +23,7 @@ from nextrole.tools.learning_plan import (
     unplanned_skills,
 )
 from nextrole.tools.skill_coverage import CoveredSkill
+from nextrole.tools.skill_evidence import AdEvidence, SkillEvidence
 
 # Full plan in another language: "Translated name (ESCO name)"
 _ESCO_IN_BRACKETS = re.compile(r"\(([^()]+)\)\s*$")
@@ -48,6 +49,7 @@ class StepView(BaseModel):
     action: str
     deliverables: list[str]
     evidence: str
+    ads: list[AdEvidence] = []  # the evidence with its quotes
     resources: list[dict]
     issue_title: str
     issue_body: str
@@ -126,6 +128,7 @@ def _steps(user_id: int, record: Record, made_for: AnalysisResult) -> list[StepV
             action=step.action,
             deliverables=step_deliverables(step),
             evidence=evidence_text(step),
+            ads=step.evidence_ads,
             resources=step.resources,
             issue_title=github_issues.issue_title(step),
             issue_body=github_issues.issue_body(step, made_for.target_role, made_for.occupation.occupation),
@@ -135,17 +138,30 @@ def _steps(user_id: int, record: Record, made_for: AnalysisResult) -> list[StepV
     return views
 
 
+def _with_step_evidence(gap: OccupationGap, plan: LearningPlan) -> OccupationGap:
+    """A compared occupation shows what was searched for its plan instead of "unchecked"."""
+    searched = {
+        s.skill: SkillEvidence(skill=s.skill, status=s.evidence_status, ads=s.evidence_ads)
+        for s in plan.steps if s.evidence_status != "unchecked"
+    }
+    return gap.model_copy(update={"evidence": [searched.get(e.skill, e) for e in gap.evidence]})
+
+
 def _results(user_id: int, record: Record) -> Results:
     analysis = record.progress.result()
     choice = record.current
     made_for = analysis_for(analysis, choice.occupation)
     planned = focus_plan_skills(made_for, choice.focus) if choice.focus else []
+    comparisons = [
+        _with_step_evidence(gap, record.plan) if gap.occupation == made_for.occupation.occupation else gap
+        for gap in _comparisons(analysis)
+    ]
     return Results(
         **_occupation_gap(analysis).model_dump(),
         votes=analysis.occupation.votes,
-        comparisons=_comparisons(analysis),
+        comparisons=comparisons,
         covered=analysis.coverage.covered,
-        sources=analysis.jobs.hits,
+        sources=made_for.jobs.hits,
         score_label=config.SCORE_LABEL,
         plan_id=plan_id(choice),
         plan_occupation=made_for.occupation.occupation,

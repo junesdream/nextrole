@@ -1,5 +1,6 @@
 import { GitHubStepIssue } from "@/components/learning-plan/github-issue";
 import { StepResources } from "@/components/learning-plan/resources";
+import { AdQuotes } from "@/components/skill-gap/evidence";
 import type { PlanStep, PlanView } from "@/lib/plan-api";
 
 type Props = {
@@ -33,9 +34,10 @@ export function PlanStepCard({ number, step, planId, github, onChange }: Props) 
           </ul>
         </div>
       )}
-      <p className="text-xs text-muted-foreground">
-        Evidence: {step.evidence}
-      </p>
+      <div className="text-xs">
+        <p className="text-muted-foreground">Evidence: {step.evidence}</p>
+        <AdQuotes ads={step.ads} />
+      </div>
       <StepResources
         number={number}
         resources={step.resources}
